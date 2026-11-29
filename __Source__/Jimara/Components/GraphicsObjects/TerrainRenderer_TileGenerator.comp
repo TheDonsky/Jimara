@@ -1,0 +1,103 @@
+#version 450
+#extension GL_EXT_nonuniform_qualifier : enable
+#extension GL_EXT_shader_explicit_arithmetic_types_int64 : require
+#extension GL_EXT_buffer_reference2 : require
+
+
+struct SimulationTaskSettings {
+	// Tile details:
+	uint64_t baseVertexAddress;	// Bytes [0 - 8)   Tile's vertex buffer device address.
+	uint tileGridSize;			// Bytes [8 - 12)  Each tile is tileGridSize*tileGridSize vertices.
+	uint tileX;					// Bytes [12 - 16) Tile-id-x in world grid.
+	uint tileY;					// Bytes [16 - 20) Tile-id-y in world grid.
+	uint tileLod;				// Bytes [20 - 24) Tile lod level (0 - being the densest).
+
+	// Texture:
+	uint heightmapTextureId;	// Bytes [24 - 28) Bindless-Id of the heightmap texture.
+
+	// __TODO__: We need extra parameters for blending with higher-lod neighbors.
+
+	// __TODO__: For future culling, we [probably] need to record some metadata for per-tile boundaries.
+
+	// Task:
+	uint taskThreadCount;		// Bytes [28 - 32) tileGridSize * tileGridSize, bu the system needs this one.
+};
+
+// Note that the UV-s are reused and adjusted with tiling&offset.
+struct VertexData {
+	vec3 position;			// Bytes [0 - 12)  	Vertex position.
+	uint pad_0;				// Bytes [12 - 16)  Padding [Will and can be used by additional layer-metadata down the line].
+	vec3 normal;			// Bytes [16 - 28)	Vertex normal.
+	uint pad_1;				// Bytes [28 - 32)	Padding.
+};
+
+layout(buffer_reference) buffer Terrain_VertexData { VertexData value; };
+
+layout (set = 0, binding = 0) uniform sampler2D jimara_BindlessTextures[];
+
+float SampleHeightmap(uint heightmapTextureId, ivec2 pos, uint mip) {
+	pos.x >>= mip;
+	pos.y >>= mip;
+	return texelFetch(jimara_BindlessTextures[nonuniformEXT(heightmapTextureId)], pos, int(mip)).x;
+}
+
+float SampleHeightmapTexel(uint heightmapTextureId, ivec2 pos, uint baseMip, float blendFrac, float heightScale, in const ivec2 texSize) {
+	pos = ivec2(
+		max(min(pos.x, texSize.x - 1), 0), 
+		max(min(pos.y, texSize.y - 1), 0));
+	float baseHeight = SampleHeightmap(heightmapTextureId, pos, baseMip) * heightScale;
+	if (blendFrac <= 0.0000001)
+		return baseHeight;
+	else return mix(baseHeight, SampleHeightmap(heightmapTextureId, pos, baseMip + 1) * heightScale, blendFrac);
+}
+
+float SampleHeight(uint heightmapTextureId, vec2 pos, uint baseMip, float blendFrac, float heightScale, in const ivec2 texSize) {
+	const ivec2 posFloor = ivec2(int(floor(pos.x)), int(floor(pos.y)));
+	// __TODO__: Implement this crap!
+	return SampleHeightmapTexel(heightmapTextureId, posFloor, baseMip, blendFrac, heightScale, texSize);
+	//const vec2 posFrac = pos - vec2(float(posFloor.x), floor(posFloor.y));
+
+	//pos = vec2(
+	//	max(min(pos.x, float(texSize.x - 1)), 0.0), 
+	//	max(min(pos.y, float(texSize.y - 1)), 0.0));
+	//float baseHeight = SamplteHeightmap(heightmapTextureId, pos, baseMip) * heightScale;
+	//if (blendFrac <= 0.0000001)
+	//	return baseHeight;
+	//else return mix(baseHeight, SamplteHeightmap(heightmapTextureId, pos, baseMip + 1) * heightScale, blendFrac);
+}
+
+vec3 SamplePosition(uint heightmapTextureId, in const vec2 pos, uint baseMip, float blendFrac, float heightScale, in const ivec2 texSize) {
+	return vec3(float(pos.x), SampleHeight(heightmapTextureId, pos, baseMip, blendFrac, heightScale, texSize), float(pos.y));
+}
+
+void ExecuteSimulationTask(in const SimulationTaskSettings settings, uint vertexId) {
+	const uint vertY = vertexId / settings.tileGridSize;
+	const uint vertX = vertexId - (vertY * settings.tileGridSize);
+
+	const ivec2 texSize = textureSize(jimara_BindlessTextures[nonuniformEXT(settings.heightmapTextureId)], 0);
+	const uint vertexStep = 1 << settings.tileLod;
+	const vec2 pos = ivec2(
+		float(vertX * vertexStep + settings.tileX), 
+		float(vertY * vertexStep * settings.tileY));
+
+	const float blendFrac = 0.0;
+	const float heightScale = 1.0;
+
+	VertexData data;
+	data.position = vec3(
+		float(min(pos.x, texSize.x - 1)),
+		SampleHeight(settings.heightmapTextureId, pos, settings.tileLod, blendFrac, heightScale, texSize),
+		float(min(pos.y, texSize.y - 1)));
+	
+	// Each vertex is involved in 6 triangles. We can calculate the vertices for the average normal:
+	// __TODO__: Implement this crap!
+	data.normal = vec3(0.0, 1.0, 0.0);
+
+	// Write terrain data:
+	Terrain_VertexData(nonuniformEXT(settings.baseVertexAddress + uint64_t(32 * vertexId))).value = data;
+}
+
+
+#define COMBINED_SIMULATION_KERNEL_BINDING_SET 1
+#define COMBINED_SIMULATION_KERNEL_BINDING 0
+#include "../../Environment/GraphicsSimulation/CombinedGraphicsSimulationKernel_Body.glh"

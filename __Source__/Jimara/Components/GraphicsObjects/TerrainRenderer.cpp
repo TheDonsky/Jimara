@@ -69,7 +69,7 @@ namespace Jimara {
 				return cache.Get(key, [&]() -> Reference<TileIndexBuffer> {
 					// Allocate buffer:
 					const Graphics::ArrayBufferReference<uint32_t> buffer = key.device->CreateArrayBuffer<uint32_t>(
-						key.tileGridSize * key.tileGridSize * 6u, Graphics::ArrayBuffer::CPUAccess::CPU_WRITE_ONLY);
+						size_t(key.tileGridSize) * key.tileGridSize * 6u, Graphics::ArrayBuffer::CPUAccess::CPU_WRITE_ONLY);
 					if (buffer == nullptr)
 						return fail("Failed to allocate tile grid buffer! [File: ", __FILE__, "; Line: ", __LINE__, "]");
 
@@ -124,10 +124,11 @@ namespace Jimara {
 
 		
 #pragma region Vertex Buffer
+		// __TODO__: Vertex buffer has to be turned into an 'UV-buffer', because that's the only bit we can reliably reuse.
+
 		// Creates a tile vertex buffer;
 		// <para/> This is temporary, so we don't care about caching as such, we just go ahead and create an instance per graphics object for now.
-		inline static Graphics::ArrayBufferReference<MeshVertex> CreateVertexBuffer(OS::Logger* log, Graphics::GraphicsDevice* device, uint32_t tileGridSize)
-		{
+		inline static Graphics::ArrayBufferReference<MeshVertex> CreateVertexBuffer(OS::Logger* log, Graphics::GraphicsDevice* device, uint32_t tileGridSize) {
 			if (tileGridSize <= 0u)
 				tileGridSize = DEFAULT_TILE_GRID_SIZE;
 
@@ -143,7 +144,7 @@ namespace Jimara {
 				return fail("Device not provided! [File: ", __FILE__, "; Line: ", __LINE__, "]");
 
 			const Graphics::ArrayBufferReference<MeshVertex> buffer = device->CreateArrayBuffer<MeshVertex>(
-				(tileGridSize + 1u) * (tileGridSize + 1u), Graphics::ArrayBuffer::CPUAccess::CPU_WRITE_ONLY);
+				size_t(tileGridSize + 1u) * size_t(tileGridSize + 1u), Graphics::ArrayBuffer::CPUAccess::CPU_WRITE_ONLY);
 			if (buffer == nullptr)
 				return fail("Failed to allocate tile grid buffer! [File: ", __FILE__, "; Line: ", __LINE__, "]");
 
@@ -200,9 +201,292 @@ namespace Jimara {
 			Size2 lodTileCount = {};
 		};
 
+		using TileInfoFlags = uint32_t;
+		static const constexpr TileInfoFlags TileInfoFlags_NONE = 0u;
+		static const constexpr TileInfoFlags TileInfoFlags_DEFORMED = 1u;
+		static const constexpr TileInfoFlags TileInfoFlags_REALLOCATED = (1u << 1u);
+		static const constexpr TileInfoFlags TileInfoFlags_GENERATED = (1u << 2u);
+		static const constexpr TileInfoFlags TileInfoFlags_UNUSED = (1u << 3u);
+		static const constexpr TileInfoFlags TileInfoFlags_INDEX_FREE = (1u << 31u); // Temp flag for internal use.
+
+		static const uint32_t INVALID_TILE_INDEX = ~uint32_t(0u);
+
+		struct TileInfo {
+			Size2 tileIndex = { INVALID_TILE_INDEX, INVALID_TILE_INDEX };
+			uint32_t instanceIndex = INVALID_TILE_INDEX;
+			TileInfoFlags flags = TileInfoFlags_NONE;
+		};
+
+		struct PerVertexData {
+			alignas(16) Vector3 position = Vector3(0.0f);
+			alignas(16) Vector3 normal = Math::Up();
+		};
+
 		struct PerInstanceData {
 			alignas(16) Matrix4 pose = Math::Identity();
+			alignas(16) Vector4 tilingAndOffset = Vector4(0.0f);
+		};
 
+
+
+
+
+		inline static uint32_t RoundDetailLodTileCount(const uint32_t detailLodTileCount) {
+			return Math::Max((detailLodTileCount + 3u) / 4u, 1u) * 4u;
+		}
+
+		inline static uint32_t CellCountForDetailLod(const uint32_t detailLodTileCount) {
+			uint32_t cnt = RoundDetailLodTileCount(detailLodTileCount);
+			return cnt * cnt;
+		}
+
+		inline static constexpr uint32_t RoundTo32u(float f) {
+			return static_cast<uint32_t>(f + 0.5f);
+		}
+
+		inline static constexpr uint32_t NegCount32u(float f) {
+			static_assert(RoundTo32u(0.0f) == 0u);
+			static_assert(RoundTo32u(0.1f) == 0u);
+			static_assert(RoundTo32u(-0.1f) == 0u);
+			static_assert(RoundTo32u(0.9f) == 1u);
+			static_assert(RoundTo32u(1.0f) == 1u);
+			static_assert(RoundTo32u(1.1f) == 1u);
+			static_assert(RoundTo32u(1.9f) == 2u);
+			static_assert(RoundTo32u(2.0f) == 2u);
+			static_assert(RoundTo32u(2.7f) == 3u);
+			return (f < 0.0f) ? RoundTo32u(-f) : 0u;
+		}
+
+		inline static LodRange ComputeLodRange(const Vector3& localViewPos, const float tileSize, const float lodTileSize, const uint32_t detailLodTileCount) {
+			const Vector2 viewCellPos = (Vector2(localViewPos.x, localViewPos.z) + 0.5f * tileSize) / lodTileSize;
+			const Vector2 viewPosCell = Vector2(std::floorf(viewCellPos.x), std::floorf(viewCellPos.y));
+			const Vector2 higherLodCornerCellPos = (viewPosCell + 1.0f) * 0.5f;
+			const Vector2 higherLodCornerCell = Vector2(std::floorf(higherLodCornerCellPos.x), std::floorf(higherLodCornerCellPos.y));
+
+			const float halfTileCount = static_cast<float>(detailLodTileCount) * 0.5f;
+			const Vector2 higherLodStartCell = higherLodCornerCell - (halfTileCount * 0.5f);
+			const Vector2 higerLodEndCell = higherLodCornerCell + (halfTileCount * 0.5f);
+
+			LodRange range = {};
+			range.lodStart = Vector2(std::floor(higherLodStartCell.x), std::floor(higherLodStartCell.y)) * 2.0f;
+			range.lodTileCount = Size2(Vector2(std::ceil(higerLodEndCell.x), std::ceil(higerLodEndCell.y)) * 2.0f - range.lodStart);
+			assert(range.lodTileCount.x <= RoundDetailLodTileCount(detailLodTileCount));
+			assert(range.lodTileCount.y <= RoundDetailLodTileCount(detailLodTileCount));
+			return range;
+		}
+
+		inline static LodRange ComputeSafeLodRange(const Vector3& localViewPos,
+			const float tileSize, const float lodTileSize,
+			const uint32_t detailLodTileCount, const Size2& detailLodGridSize) {
+			static const auto fixRangeDim = [](float& start, uint32_t& count, const uint32_t gridSize) {
+				if (start < 0.0f) {
+					const uint32_t delta = NegCount32u(start);
+					if (delta < count) {
+						count -= delta;
+						start = 0.0f;
+					}
+					else count = 0u;
+				}
+				const uint32_t endPoint = RoundTo32u(start) + count;
+				if (endPoint > gridSize) {
+					const uint32_t delta = endPoint - gridSize;
+					if (delta > count)
+						count = 0u;
+					else count -= delta;
+				}
+			};
+			LodRange range = ComputeLodRange(localViewPos, tileSize, lodTileSize, detailLodTileCount);
+			fixRangeDim(range.lodStart.x, range.lodTileCount.x, detailLodGridSize.x);
+			fixRangeDim(range.lodStart.y, range.lodTileCount.y, detailLodGridSize.y);
+			return range;
+		}
+
+		inline static PerInstanceData* FillLod(
+			const Vector3& localViewPos, const Matrix4& pose,
+			const Vector2& gridOffset, const float tileSize, Size2 tileCount,
+			const uint32_t lodId, const uint32_t lodCount, const uint32_t detailLodTileCount,
+			PerInstanceData* lodBase) {
+
+			// Lod metrics:
+			const float lodSize = std::powf(0.5f, float(lodId));
+			const float lodTileSize = (lodSize * tileSize);
+			const Vector2 lodCellCount = Vector2(
+				std::round(tileCount.x / lodSize),
+				std::round(tileCount.y / lodSize));
+			const Vector2 lodGridOffset = ((lodCellCount - 1.0f) * -0.5f) * lodTileSize - gridOffset;
+
+			// 'Area' to fill:
+			LodRange lodRange;
+			if (lodId <= 0u) {
+				lodRange.lodStart = Size2(0.0f, 0.0f);
+				lodRange.lodTileCount = tileCount;
+			}
+			else lodRange = ComputeLodRange(localViewPos, tileSize, lodSize * tileSize, detailLodTileCount);
+
+			// 'Area' filled by the more detailed LOD:
+			Vector2 detailLodStart = Vector2(-8.0f);
+			Vector2 detailLodEnd = detailLodStart;
+			if (lodId < lodCount) {
+				const LodRange detailLodRange = ComputeLodRange(localViewPos, tileSize, lodTileSize * 0.5f, detailLodTileCount);
+				detailLodStart = detailLodRange.lodStart * 0.5f;
+				detailLodEnd = detailLodStart + Vector2(detailLodRange.lodTileCount) * 0.5f;
+				assert((detailLodStart.x + std::numeric_limits<float>::epsilon()) >= lodRange.lodStart.x);
+				assert((detailLodStart.y + std::numeric_limits<float>::epsilon()) >= lodRange.lodStart.y);
+				assert(detailLodEnd.x <= (lodRange.lodStart.x + lodRange.lodTileCount.x + std::numeric_limits<float>::epsilon()));
+				assert(detailLodEnd.y <= (lodRange.lodStart.y + lodRange.lodTileCount.y + std::numeric_limits<float>::epsilon()));
+			}
+
+			// Place each cell:
+			// Note: This loop can easily run within a compute kernel; 
+			// likely optimal strategy would be to make a potentially combined kernel for the lowest density LOD-s of all terrains,
+			// while keeping the finite amount of high-density LOD tile computations on host 
+			// to prevent unnecessary kernel load when it comes to task binary search (for combined) or kernel launch overhead (for individual dispatch case).
+			for (uint32_t y = 0u; y < lodRange.lodTileCount.y; y++)
+				for (uint32_t x = 0u; x < lodRange.lodTileCount.x; x++) {
+					// Cell position:
+					const Vector2 cellId = lodRange.lodStart + Vector2(float(x), float(y));
+					const Vector2 tilePos = cellId * lodTileSize + lodGridOffset;
+
+					// 'Dead' if out of bounds or filled-in by more dense LOD:
+					const bool dead = (
+						cellId.x < 0.0f || cellId.y < 0.0f ||
+						cellId.x >= lodCellCount.x || cellId.y >= lodCellCount.y || (
+							cellId.x >= detailLodStart.x && cellId.y >= detailLodStart.y &&
+							cellId.x < detailLodEnd.x && cellId.y < detailLodEnd.y));
+
+					// __TODO__: Add frustrum culling..
+
+					// For now, we don't have a indirect draw buffer, so scale will do:
+					const float scl = dead ? 0.0f : lodSize;
+
+					// Fill in data:
+					PerInstanceData& data = lodBase[lodRange.lodTileCount.x * y + x];
+					data.pose = pose * Matrix4(
+						Vector4(scl, 0.0f, 0.0f, 0.0f),
+						Vector4(0.0f, scl, 0.0f, 0.0f),
+						Vector4(0.0f, 0.0f, scl, 0.0f),
+						Vector4(tilePos.x, 0.0, tilePos.y, 1.0f));
+				}
+
+			// Next LOD will start after the current tiles, directly:
+			return lodBase + size_t(lodRange.lodTileCount.x * lodRange.lodTileCount.y);
+		}
+
+
+
+		// Tile instance-index allocator per-lod-level.
+		class LodTileAllocator {
+		private:
+			size_t m_tileRangeStart = 0u;
+			std::vector<TileInfo> m_lodTileInstances = {};
+
+		public:
+			inline void Update(
+				const Vector3& localViewPos, 
+				float tileSize, float lodTileSize, 
+				uint32_t lodTileCount, const Size2& lodGridSize,
+				std::vector<TileInfo>& allTileRanges) {
+
+				const size_t baseTile = allTileRanges.size();
+				lodTileCount = RoundDetailLodTileCount(lodTileCount);
+
+				// We need to guarantee that the instance index ranges are the same, when we have a successful reuse:
+				if (m_tileRangeStart != baseTile ||
+					m_lodTileInstances.size() != size_t(lodTileCount * lodTileCount))
+					m_lodTileInstances.clear();
+
+				// New tile range:
+				const LodRange newRange = ComputeSafeLodRange(localViewPos, tileSize, lodTileSize, lodTileCount, lodGridSize);
+				const Size2 baseTileId = Size2(RoundTo32u(newRange.lodStart.x), RoundTo32u(newRange.lodStart.y));
+				const Size2 endTileId = baseTileId + newRange.lodTileCount;
+				assert(newRange.lodTileCount.x <= lodTileCount);
+				assert(newRange.lodTileCount.y <= lodTileCount);
+
+				// Initialize tile indices and whatnot:
+				for (size_t j = 0u; j < lodTileCount; j++)
+					for (size_t i = 0u; i < lodTileCount; i++) {
+						TileInfo& info = allTileRanges.emplace_back(TileInfo());
+						info.tileIndex = baseTileId + Size2(i, j);
+						info.instanceIndex = INVALID_TILE_INDEX;
+						
+						// Temporarily mark tile index as free (note that this flag does not correspond to TileInfo.tileOffset directly):
+						info.flags = TileInfoFlags_INDEX_FREE;
+						
+						if (i >= newRange.lodTileCount.x &&
+							j >= newRange.lodTileCount.y) {
+							// __TODO__: We also need to check the overlapping detail LOD to make sure the tile is actually live.
+							info.flags |= TileInfoFlags_UNUSED;
+						}
+					}
+				
+				// Reuse tiles where possible:
+				for (size_t oldTileId = 0u; oldTileId < m_lodTileInstances.size(); oldTileId++) {
+					// Make sure the old tile contains good data to begin with:
+					const TileInfo& old = m_lodTileInstances[oldTileId];
+					if (old.tileIndex.x < baseTileId.x ||
+						old.tileIndex.y < baseTileId.y ||
+						old.tileIndex.x >= endTileId.x ||
+						old.tileIndex.y >= endTileId.y)
+						continue;
+					if ((old.flags & TileInfoFlags_UNUSED) != 0u &&
+						(old.flags & TileInfoFlags_GENERATED) == 0u)
+						continue;
+					
+					// Tile reuse:
+					const Size2 newTileId = old.tileIndex - baseTileId;
+					TileInfo& newTile = allTileRanges[baseTile + size_t(lodTileCount * newTileId.y) + newTileId.x];
+					assert(newTile.tileIndex == (newTileId + baseTileId));
+					assert(old.instanceIndex < allTileRanges.size());
+					newTile.instanceIndex = old.instanceIndex;
+
+					// In any case, we are 'inhereting' the geometry that has been well-defined enough during previous frames
+					// to either deform or display immediately, even if the tile was/is unused.
+					newTile.flags |= TileInfoFlags_GENERATED;  
+
+					// __TODO__: Some tiles will still need a refit, so if that's needed, we should mark it with TileInfoFlags_DEFORMED.
+
+					// Mark index as used:
+					assert((allTileRanges[newTile.instanceIndex].flags & TileInfoFlags_INDEX_FREE) == TileInfoFlags_INDEX_FREE);
+					allTileRanges[newTile.instanceIndex].flags &= ~TileInfoFlags_INDEX_FREE;
+					assert((allTileRanges[newTile.instanceIndex].flags & TileInfoFlags_INDEX_FREE) == 0u);
+				}
+
+				// Allocate tile indices for the new tiles:
+				uint32_t freeInstanceIndexSearchPtr = static_cast<uint32_t>(baseTile);
+				assert(freeInstanceIndexSearchPtr == baseTile);
+				for (uint32_t j = 0u; j < lodTileCount; j++)
+					for (uint32_t i = 0u; i < lodTileCount; i++) {
+						TileInfo& newTile = allTileRanges[baseTile + size_t(lodTileCount * j) + i];
+						assert(newTile.tileIndex == (baseTileId + Size2(i, j)));
+						
+						if (newTile.instanceIndex < allTileRanges.size()) {
+							assert((allTileRanges[newTile.instanceIndex].flags & TileInfoFlags_INDEX_FREE) == 0u);
+							continue;
+						}
+
+						while ((allTileRanges[freeInstanceIndexSearchPtr].flags & TileInfoFlags_INDEX_FREE) == 0u) {
+							freeInstanceIndexSearchPtr++;
+							assert(freeInstanceIndexSearchPtr < allTileRanges.size());
+						}
+
+						newTile.instanceIndex = freeInstanceIndexSearchPtr;
+						allTileRanges[freeInstanceIndexSearchPtr].flags &= ~TileInfoFlags_INDEX_FREE;
+
+						newTile.flags |= TileInfoFlags_REALLOCATED;
+					}
+
+				// Record last tiles:
+				m_lodTileInstances.clear();
+				for (size_t i = baseTile; i < allTileRanges.size(); i++) {
+					TileInfo& newTile = allTileRanges[i];
+					// In between new and reused tiles, we should not see any free nodes, but let's check anyway:
+					assert((newTile.flags & TileInfoFlags_INDEX_FREE) == 0u);
+					newTile.flags &= ~TileInfoFlags_INDEX_FREE;
+					m_lodTileInstances.push_back(newTile);
+				}
+				m_tileRangeStart = baseTile;
+				assert(m_lodTileInstances.size() == (lodTileCount * lodTileCount));
+			}
 		};
 
 
@@ -213,103 +497,7 @@ namespace Jimara {
 			Graphics::ArrayBufferReference<PerInstanceData> m_instanceBuffer;
 			size_t m_instanceCount = 0u;
 
-			inline uint32_t RoundDetailLodTileCount(const uint32_t detailLodTileCount) {
-				return Math::Max((detailLodTileCount + 3u) / 4u, 1u) * 4u;
-			}
-
-			inline uint32_t CellCountForDetailLod(const uint32_t detailLodTileCount) {
-				uint32_t cnt = RoundDetailLodTileCount(detailLodTileCount);
-				return cnt * cnt;
-			}
-
-			inline LodRange ComputeLodRange(const Vector3& localViewPos, const float tileSize, const float lodTileSize, const uint32_t detailLodTileCount) {
-				const Vector2 viewCellPos = (Vector2(localViewPos.x, localViewPos.z) + 0.5f * tileSize) / lodTileSize;
-				const Vector2 viewPosCell = Vector2(std::floorf(viewCellPos.x), std::floorf(viewCellPos.y));
-				const Vector2 higherLodCornerCellPos = (viewPosCell + 1.0f) * 0.5f;
-				const Vector2 higherLodCornerCell = Vector2(std::floorf(higherLodCornerCellPos.x), std::floorf(higherLodCornerCellPos.y));
-
-				const float halfTileCount = static_cast<float>(detailLodTileCount) * 0.5f;
-				const Vector2 higherLodStartCell = higherLodCornerCell - (halfTileCount * 0.5f);
-				const Vector2 higerLodEndCell = higherLodCornerCell + (halfTileCount * 0.5f);
-
-				LodRange range = {};
-				range.lodStart = Vector2(std::floor(higherLodStartCell.x), std::floor(higherLodStartCell.y)) * 2.0f;
-				range.lodTileCount = Size2(Vector2(std::ceil(higerLodEndCell.x), std::ceil(higerLodEndCell.y)) * 2.0f - range.lodStart);
-				assert(range.lodTileCount.x <= RoundDetailLodTileCount(detailLodTileCount));
-				assert(range.lodTileCount.y <= RoundDetailLodTileCount(detailLodTileCount));
-				return range;
-			}
-
-			inline PerInstanceData* FillLod(
-				const Vector3& localViewPos, const Matrix4& pose,
-				const Vector2& gridOffset, const float tileSize,
-				const uint32_t lodId, const uint32_t lodCount, const uint32_t detailLodTileCount,
-				PerInstanceData* lodBase) {
-				
-				// Lod metrics:
-				const float lodSize = std::powf(0.5f, float(lodId));
-				const float lodTileSize = (lodSize * tileSize);
-				const Vector2 lodCellCount = Vector2(
-					std::round(m_data->tileCount.x / lodSize),
-					std::round(m_data->tileCount.y / lodSize));
-				const Vector2 lodGridOffset = ((lodCellCount - 1.0f) * -0.5f) * lodTileSize - gridOffset;
-
-				// 'Area' to fill:
-				LodRange lodRange;
-				if (lodId <= 0u) {
-					lodRange.lodStart = Size2(0.0f, 0.0f);
-					lodRange.lodTileCount = m_data->tileCount;
-				}
-				else lodRange = ComputeLodRange(localViewPos, tileSize, lodSize * tileSize, detailLodTileCount);
-
-				// 'Area' filled by the more detailed LOD:
-				Vector2 detailLodStart = Vector2(-8.0f);
-				Vector2 detailLodEnd = detailLodStart;
-				if (lodId < lodCount) {
-					const LodRange detailLodRange = ComputeLodRange(localViewPos, tileSize, lodTileSize * 0.5f, detailLodTileCount);
-					detailLodStart = detailLodRange.lodStart * 0.5f;
-					detailLodEnd = detailLodStart + Vector2(detailLodRange.lodTileCount) * 0.5f;
-					assert((detailLodStart.x + std::numeric_limits<float>::epsilon()) >= lodRange.lodStart.x);
-					assert((detailLodStart.y + std::numeric_limits<float>::epsilon()) >= lodRange.lodStart.y);
-					assert(detailLodEnd.x <= (lodRange.lodStart.x + lodRange.lodTileCount.x + std::numeric_limits<float>::epsilon()));
-					assert(detailLodEnd.y <= (lodRange.lodStart.y + lodRange.lodTileCount.y + std::numeric_limits<float>::epsilon()));
-				}
-
-				// Place each cell:
-				// Note: This loop can easily run within a compute kernel; 
-				// likely optimal strategy would be to make a potentially combined kernel for the lowest density LOD-s of all terrains,
-				// while keeping the finite amount of high-density LOD tile computations on host 
-				// to prevent unnecessary kernel load when it comes to task binary search (for combined) or kernel launch overhead (for individual dispatch case).
-				for (uint32_t y = 0u; y < lodRange.lodTileCount.y; y++)
-					for (uint32_t x = 0u; x < lodRange.lodTileCount.x; x++) {
-						// Cell position:
-						const Vector2 cellId = lodRange.lodStart + Vector2(float(x), float(y));
-						const Vector2 tilePos = cellId * lodTileSize + lodGridOffset;
-
-						// 'Dead' if out of bounds or filled-in by more dense LOD:
-						const bool dead = (
-							cellId.x < 0.0f || cellId.y < 0.0f ||
-							cellId.x >= lodCellCount.x || cellId.y >= lodCellCount.y || (
-								cellId.x >= detailLodStart.x && cellId.y >= detailLodStart.y &&
-								cellId.x < detailLodEnd.x && cellId.y < detailLodEnd.y));
-
-						// __TODO__: Add frustrum culling..
-
-						// For now, we don't have a indirect draw buffer, so scale will do:
-						const float scl = dead ? 0.0f : lodSize;
-
-						// Fill in data:
-						PerInstanceData& data = lodBase[lodRange.lodTileCount.x * y + x];
-						data.pose = pose * Matrix4(
-							Vector4(scl, 0.0f, 0.0f, 0.0f),
-							Vector4(0.0f, scl, 0.0f, 0.0f),
-							Vector4(0.0f, 0.0f, scl, 0.0f),
-							Vector4(tilePos.x, 0.0, tilePos.y, 1.0f));
-					}
-
-				// Next LOD will start after the current tiles, directly:
-				return lodBase + size_t(lodRange.lodTileCount.x * lodRange.lodTileCount.y);
-			}
+			
 
 		public:
 			inline TerrainViewportData(const GraphicsObjectData* data, const RendererFrustrumDescriptor* frustrum)
@@ -358,7 +546,7 @@ namespace Jimara {
 				const uint32_t detailLodTileCount = m_data->terrain->DetailLodTileCount();
 
 				// Make sure we have large enough of an instance buffer:
-				const size_t baseInstanceCount = m_data->tileCount.x * m_data->tileCount.y;
+				const size_t baseInstanceCount = size_t(m_data->tileCount.x) * m_data->tileCount.y;
 				const size_t maxPerLodInstanceCount = CellCountForDetailLod(detailLodTileCount);
 				const size_t lodInstanceCount = lodCount * maxPerLodInstanceCount;
 				const size_t totalInstanceCount = baseInstanceCount + lodInstanceCount;
@@ -376,7 +564,7 @@ namespace Jimara {
 
 					PerInstanceData* lodBase = instanceData;
 					for (uint32_t detail = 0u; detail <= lodCount; detail++) {
-						lodBase = FillLod(localViewPos, pose, gridOffset, tileSize, detail, lodCount, detailLodTileCount, lodBase);
+						lodBase = FillLod(localViewPos, pose, gridOffset, tileSize, m_data->tileCount, detail, lodCount, detailLodTileCount, lodBase);
 						assert(size_t(lodBase - instanceData) <= totalInstanceCount);
 					}
 					m_instanceCount = (lodBase - instanceData);
@@ -803,7 +991,7 @@ namespace Jimara {
 	}
 
 	template<> JIMARA_API void TypeIdDetails::GetTypeAttributesOf<TerrainRenderer>(const Callback<const Object*>& report) {
-#if false
+#if true
 		static const Reference<ComponentFactory> factory = ComponentFactory::Create<TerrainRenderer>(
 			"Terrain Renderer", "Jimara/Graphics/TerrainRenderer", "Terrain Renderer component");
 		report(factory);
