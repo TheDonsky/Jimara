@@ -504,12 +504,15 @@ copy "$(ProjectDir)..\..\..\..\Jimara-ThirdParty\OpenAL\bin\Windows\$(Platform)\
     <ClCompile Include="__SRC__\Physics\PhysX\PhysXBody.cpp" />
     <ClCompile Include="__SRC__\Physics\PhysX\PhysXCollider.cpp" />
     <ClCompile Include="__SRC__\Physics\PhysX\PhysXCollisionMesh.cpp" />
+    <ClCompile Include="__SRC__\Physics\PhysX\PhysXConvexCollisionMesh.cpp" />
+    <ClCompile Include="__SRC__\Physics\PhysX\PhysXConvexMeshCollider.cpp" />
     <ClCompile Include="__SRC__\Physics\PhysX\PhysXInstance.cpp" />
     <ClCompile Include="__SRC__\Physics\PhysX\PhysXMaterial.cpp" />
     <ClCompile Include="__SRC__\Physics\PhysX\PhysXDynamicBody.cpp" />
     <ClCompile Include="__SRC__\Physics\PhysX\PhysXMeshCollider.cpp" />
     <ClCompile Include="__SRC__\Physics\PhysX\PhysXScene.cpp" />
     <ClCompile Include="__SRC__\Physics\PhysX\PhysXStaticBody.cpp" />
+    <ClCompile Include="__SRC__\Physics\PhysX\PhysXWheelCollider.cpp" />
   </ItemGroup>
   <ItemGroup>
     <ClInclude Include="__SRC__\Application\AppInformation.h" />
@@ -830,10 +833,13 @@ copy "$(ProjectDir)..\..\..\..\Jimara-ThirdParty\OpenAL\bin\Windows\$(Platform)\
     <ClInclude Include="__SRC__\Physics\PhysicsInstance.h" />
     <ClInclude Include="__SRC__\Physics\PhysicsMaterial.h" />
     <ClInclude Include="__SRC__\Physics\PhysicsScene.h" />
+    <ClInclude Include="__SRC__\Physics\PhysicsWheelCollider.h" />
     <ClInclude Include="__SRC__\Physics\PhysX\PhysXAPIIncludes.h" />
     <ClInclude Include="__SRC__\Physics\PhysX\PhysXBody.h" />
     <ClInclude Include="__SRC__\Physics\PhysX\PhysXCollider.h" />
     <ClInclude Include="__SRC__\Physics\PhysX\PhysXCollisionMesh.h" />
+    <ClInclude Include="__SRC__\Physics\PhysX\PhysXConvexCollisionMesh.h" />
+    <ClInclude Include="__SRC__\Physics\PhysX\PhysXConvexMeshCollider.h" />
     <ClInclude Include="__SRC__\Physics\PhysX\PhysXInstance.h" />
     <ClInclude Include="__SRC__\Physics\PhysX\PhysXMaterial.h" />
     <ClInclude Include="__SRC__\Physics\PhysX\PhysXDynamicBody.h" />
@@ -841,6 +847,7 @@ copy "$(ProjectDir)..\..\..\..\Jimara-ThirdParty\OpenAL\bin\Windows\$(Platform)\
     <ClInclude Include="__SRC__\Physics\PhysX\PhysXScene.h" />
     <ClInclude Include="__SRC__\Physics\PhysX\PhysXStaticBody.h" />
     <ClInclude Include="__SRC__\Physics\PhysicsBody.h" />
+    <ClInclude Include="__SRC__\Physics\PhysX\PhysXWheelCollider.h" />
   </ItemGroup>
   <ItemGroup>
     <None Include="cpp.hint" />
