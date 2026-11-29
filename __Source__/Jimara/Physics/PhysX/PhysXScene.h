@@ -198,6 +198,12 @@ namespace Jimara {
 				/// <summary> Underlying API object </summary>
 				physx::PxScene* operator->()const;
 
+				/// <summary>
+				/// Event, invoked before PhysX simulation starts, when SimulateAsynch() is invoked.
+				/// <para/> At the moment of invocation, the write-lock is not gonna be aquired yet.
+				/// </summary>
+				inline Event<>& OnPreSimulate() { return m_onPreSimulate; }
+
 				/// <summary> Scene read lock </summary>
 				class ReadLock {
 				private:
@@ -248,6 +254,9 @@ namespace Jimara {
 
 				// Scratch buffer
 				std::vector<uint8_t> m_scratchBuffer;
+
+				// Event before simulation
+				EventInstance<> m_onPreSimulate;
 
 				// Simulation events
 				struct SimulationEventCallback : public virtual physx::PxSimulationEventCallback {
