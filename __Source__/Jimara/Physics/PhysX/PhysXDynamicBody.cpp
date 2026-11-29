@@ -1,4 +1,5 @@
 #include "PhysXDynamicBody.h"
+#include "PhysXWheelCollider.h"
 
 
 namespace Jimara {
@@ -109,6 +110,13 @@ namespace Jimara {
 				dynamic->setGlobalPose(pxTransform, true);
 				if (((uint32_t)dynamic->getRigidBodyFlags() & physx::PxRigidBodyFlag::eKINEMATIC) != 0)
 					dynamic->setKinematicTarget(pxTransform);
+			}
+
+			Reference<PhysicsWheelCollider> PhysXDynamicBody::AddWheelCollider(
+				const WheelShape& shape, PhysicsMaterial* material, 
+				const WheelSuspension& suspension, const WheelLimits& limits,
+				PhysicsCollider::EventListener* listener, bool enabled) {
+				return PhysXWheelCollider::Create(this, shape, material, suspension, limits, listener, enabled);
 			}
 
 

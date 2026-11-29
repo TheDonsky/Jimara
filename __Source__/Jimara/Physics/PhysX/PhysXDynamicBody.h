@@ -114,6 +114,21 @@ namespace Jimara {
 				/// <param name="transform"> Pose matrix (only rotation and translation are allowed; scale is not supported and will result in failures) </param>
 				virtual void SetPose(const Matrix4& transform) override;
 
+				/// <summary>
+				/// Adds a wheel collider.
+				/// </summary>
+				/// <param name="shape"> Wheel shape </param>
+				/// <param name="material"> Physics material for the collider </param>
+				/// <param name="suspension"> Wheel suspension </param>
+				/// <param name="limits"> Wheel limits </param>
+				/// <param name="listener"> Collider event listener </param>
+				/// <param name="enabled"> If true, the collider will start-off enabled </param>
+				/// <returns> New collider, attached to the rigidbody </returns>
+				virtual Reference<PhysicsWheelCollider> AddWheelCollider(
+					const WheelShape& shape, PhysicsMaterial* material,
+					const WheelSuspension& suspension = {}, const WheelLimits& limits = {},
+					PhysicsCollider::EventListener* listener = nullptr, bool enabled = true) override;
+
 				/// <summary> Underlying API object </summary>
 				operator physx::PxRigidDynamic* ()const;
 
