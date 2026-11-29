@@ -8,23 +8,63 @@ namespace Jimara {
 	namespace Physics {
 		namespace PhysX {
 			struct PhysXWheelCollider::Helpers {
-				struct WheelCollisionShape : public virtual ObjectCache<Reference<PhysXInstance>>::StoredObject {
+#pragma region Vehicle API Instance
+				// Underlying PhysX foundation is a singleton anyway, so we do not cache by PhysXInstance here, 
+				// we just need to make sure if at least one VehicleContext exists, we have the API initialized. 
+				static std::unique_lock<std::recursive_mutex> APIInitLock() {
+					static std::recursive_mutex lock;
+					return std::unique_lock<std::recursive_mutex>(lock);
+				}
+				static std::atomic_size_t& APIInstanceCounter() {
+					static std::atomic_size_t value = 0u;
+					return value;
+				}
+				inline static bool AddVehicleAPIReference(physx::PxPhysics* physics) {
+					auto lock = APIInitLock();
+					if (APIInstanceCounter() <= 0u) {
+						if (!physx::PxInitVehicleSDK(*physics))
+							return false;
+						physx::PxVehicleSetBasisVectors(Translate(Math::Up()), Translate(Math::Forward()));
+						physx::PxVehicleSetUpdateMode(physx::PxVehicleUpdateMode::eVELOCITY_CHANGE);
+					}
+					APIInstanceCounter()++;
+					return true;
+				}
+				inline static void RemoveVehicleAPIReference() {
+					auto lock = APIInitLock();
+					assert(APIInstanceCounter() > 0u);
+					APIInstanceCounter()--;
+					if (APIInstanceCounter() <= 0u)
+						physx::PxCloseVehicleSDK();
+				}
+#pragma endregion
+
+
+
+
+
+#pragma region Vehicle Context
+				struct VehicleContext : public virtual ObjectCache<Reference<PhysXInstance>>::StoredObject {
 					const Reference<PhysXConvexCollisionMesh> shape;
 
-					inline WheelCollisionShape(PhysXConvexCollisionMesh* collisionShape) : shape(collisionShape) {
+					inline VehicleContext(PhysXConvexCollisionMesh* collisionShape)
+						: shape(collisionShape) {
 						assert(collisionShape != nullptr);
 					}
-					inline virtual ~WheelCollisionShape() {}
+					inline virtual ~VehicleContext() {
+						RemoveVehicleAPIReference();
+					}
 
-					inline static Reference<WheelCollisionShape> Get(PhysXInstance* instance) {
+					inline static Reference<VehicleContext> Get(PhysXInstance* instance) {
 						assert(instance != nullptr);
 						struct Cache : public virtual ObjectCache<Reference<PhysXInstance>> {
-							inline Reference<WheelCollisionShape> GetOrCreate(PhysXInstance* physx) {
-								return GetCachedOrCreate(physx, [&]() -> Reference<WheelCollisionShape> {
+							inline Reference<VehicleContext> GetOrCreate(PhysXInstance* physx) {
+								auto lock = APIInitLock();
+								return GetCachedOrCreate(physx, [&]() -> Reference<VehicleContext> {
 									auto fail = [&](const auto... message) {
 										physx->Log()->Error("PhysXWheelCollider::Helpers::WheelCollisionShape::Get - ", message...);
 										return nullptr;
-									};
+										};
 									static const Reference<TriMesh> mesh = GenerateMesh::Tri::Cylinder(Vector3(0.0f, 0.0f, 0.0f), 1.0f, 1.0f, 24u, "Wheel");
 									if (mesh == nullptr)
 										return fail("Could not create cylinder mesh for the wheel shapes! [File: ", __FILE__, "; Line: ", __LINE__, "]");
@@ -33,7 +73,11 @@ namespace Jimara {
 										return fail("Could not create PhysXConvexCollisionMesh for the wheel shapes! [File: ", __FILE__, "; Line: ", __LINE__, "]");
 									if (shape == nullptr)
 										return fail("Could not create a valid PhysXConvexCollisionMesh for the wheel shapes! [File: ", __FILE__, "; Line: ", __LINE__, "]");
-									return Object::Instantiate<WheelCollisionShape>(shape);
+
+									if (!AddVehicleAPIReference(physx->operator physx::PxPhysics * ()))
+										return fail("Failed to make sure VehicleAPI is initialized! [File: ", __FILE__, "; Line: ", __LINE__, "]");
+
+									return Object::Instantiate<VehicleContext>(shape);
 									});
 							}
 						};
@@ -41,21 +85,30 @@ namespace Jimara {
 						return cache.GetOrCreate(instance);
 					}
 				};
+#pragma endregion
+
+
+
+
 
 				struct Data : public virtual Object {
 					WheelShape shape = {};
-					Reference<PhysicsMaterial> material = {};
 					WheelSuspension suspension = {};
 					WheelLimits limits = {};
 				};
 
-				struct Car : public virtual ObjectCache<Reference<DynamicBody>>::StoredObject {
+				struct Car : public virtual ObjectCache<Reference<PhysXDynamicBody>>::StoredObject {
 					std::mutex lock;
 					ObjectSet<Data> wheels;
-					Reference<WheelCollisionShape> collisionShape = {};
+					Reference<VehicleContext> vehicleContext = {};
+
+					inline virtual ~Car() {
+						// __TODO__: Cleanup any resources if need be.
+						vehicleContext = nullptr;
+					}
 				};
 
-				struct CarCache : public virtual ObjectCache<Reference<DynamicBody>> {
+				struct CarCache : public virtual ObjectCache<Reference<PhysXDynamicBody>> {
 					static Reference<Car> GetCar(PhysXDynamicBody* body) {
 						assert(body != nullptr);
 						static CarCache cache;
@@ -63,12 +116,12 @@ namespace Jimara {
 							auto fail = [&](const auto... message) {
 								body->Scene()->APIInstance()->Log()->Error("PhysXWheelCollider::Helpers::CarCache::GetCar - ", message...);
 								return nullptr;
-							};
+								};
 							Reference<Car> car = Object::Instantiate<Car>();
 							if (car == nullptr)
 								return fail("Could not allocate the car! [File: ", __FILE__, "; Line: ", __LINE__, "]");
-							car->collisionShape = WheelCollisionShape::Get(dynamic_cast<PhysXInstance*>(body->Scene()->APIInstance()));
-							if (car->collisionShape == nullptr)
+							car->vehicleContext = VehicleContext::Get(dynamic_cast<PhysXInstance*>(body->Scene()->APIInstance()));
+							if (car->vehicleContext == nullptr)
 								return fail("Could not obtain the collision shape for the wheels! [File: ", __FILE__, "; Line: ", __LINE__, "]");
 							return car;
 							});
@@ -99,10 +152,26 @@ namespace Jimara {
 
 
 
-			PhysXWheelCollider::PhysXWheelCollider(EventListener* listener, Object* car, Object* data)
+			PhysXWheelCollider::PhysXWheelCollider(
+				EventListener* listener,
+				Object* car, Object* data,
+				physx::PxShape* shape, PhysXMaterial* material,
+				bool active)
 				: PhysicsCollider(listener)
+				, PhysXCollider(
+					dynamic_cast<Helpers::Car*>(car)->ObjectCacheKey(),
+					shape,
+					listener, 
+					active)
+				, SingleMaterialPhysXCollider(
+					dynamic_cast<Helpers::Car*>(car)->ObjectCacheKey(),
+					shape,
+					material,
+					listener,
+					active)
 				, m_car(dynamic_cast<Helpers::Car*>(car))
 				, m_data(dynamic_cast<Helpers::Data*>(data)) {
+
 				// Essentially, this is Enable();
 				
 				Helpers::Car* const carInstance = Helpers::GetCar(this);
@@ -153,18 +222,28 @@ namespace Jimara {
 				const Reference<Helpers::Data> data = Object::Instantiate<Helpers::Data>();
 				assert(data != nullptr);
 
-				// __TODO__: Create a wrapper event listener, that alters the notifications such that the wheel collider is reported, instead of the underlying one.
+				// Material:
+				Reference<PhysXMaterial> apiMaterial = dynamic_cast<PhysXMaterial*>(material);
+				if (apiMaterial == nullptr) apiMaterial = PhysXMaterial::Default(dynamic_cast<PhysXInstance*>(body->Scene()->APIInstance()));
+				if (apiMaterial == nullptr)
+					return fail("Failed to resolve the material! [File: ", __FILE__, "; Line: ", __LINE__, "]");
 
-				// __TODO__: Create the underlying collider!
+				
+				// __TODO__: Manage car resources..
 
-				// Not yet implemented..
-				body->Scene()->APIInstance()->Log()->Error("PhysXWheelCollider::Create - Not yet implemented! [File: ", __FILE__, "; Line: ", __LINE__, "]");
-				return nullptr;
+				
+				// Collision shape:
+				physx::PxShape* collisionShape = (*dynamic_cast<PhysXInstance*>(body->Scene()->APIInstance()))->createShape(
+					physx::PxConvexMeshGeometry(car->vehicleContext->shape->PhysXMesh(), physx::PxMeshScale(Translate(Vector3(1.0f, 1.0f, 1.0f)))),
+					*(*apiMaterial), true);
+				if (collisionShape == nullptr)
+					return fail("Failed to collision shape for the wheel! [File: ", __FILE__, "; Line: ", __LINE__, "]");
 
 				// Create the wheel:
-				//const Reference<PhysXWheelCollider> collider = new PhysXWheelCollider(listener, car, data);
-				//assert(collider != nullptr);
-				//collider->ReleaseRef();
+				const Reference<PhysXWheelCollider> collider = new PhysXWheelCollider(listener, car, data, collisionShape, apiMaterial, enabled);
+				assert(collider != nullptr);
+				collider->ReleaseRef();
+				return collider;
 			}
 
 			WheelShape PhysXWheelCollider::Shape()const {
@@ -198,48 +277,23 @@ namespace Jimara {
 			}
 
 			bool PhysXWheelCollider::Active()const {
-				// __TODO__: Implement this crap!
-				return {};
+				// __TODO__: Implement this crap! (This is probably fine)
+				return SingleMaterialPhysXCollider::Active();
 			}
 
 			void PhysXWheelCollider::SetActive(bool active) {
-				// __TODO__: Implement this crap!
+				// __TODO__: Implement this crap! (We need to add and remove the wheel from the car representation, when this happens...)
+				SingleMaterialPhysXCollider::SetActive(active);
 			}
 
 			Matrix4 PhysXWheelCollider::GetLocalPose()const {
-				// __TODO__: Implement this crap!
-				return {};
+				// __TODO__: Implement this crap! (Suspension will move the pose, but we should ignore that...)
+				return SingleMaterialPhysXCollider::GetLocalPose();
 			}
 
 			void PhysXWheelCollider::SetLocalPose(const Matrix4& transform) {
-				// __TODO__: Implement this crap!
-			}
-
-			bool PhysXWheelCollider::IsTrigger()const {
-				// __TODO__: Implement this crap!
-				return {};
-			}
-
-			void PhysXWheelCollider::SetTrigger(bool trigger) {
-				// __TODO__: Implement this crap!
-			}
-
-			PhysicsCollider::Layer PhysXWheelCollider::GetLayer()const {
-				// __TODO__: Implement this crap!
-				return {};
-			}
-
-			void PhysXWheelCollider::SetLayer(Layer layer) {
-				// __TODO__: Implement this crap!
-			}
-
-			PhysicsMaterial* PhysXWheelCollider::Material()const {
-				// __TODO__: Implement this crap!
-				return {};
-			}
-
-			void PhysXWheelCollider::SetMaterial(PhysicsMaterial* material) {
-				// __TODO__: Implement this crap!
+				// __TODO__: Implement this crap! (Suspension will move the pose, but we should ignore that...)
+				SingleMaterialPhysXCollider::SetLocalPose(transform);
 			}
 		}
 	}

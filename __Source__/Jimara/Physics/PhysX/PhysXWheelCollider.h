@@ -1,11 +1,13 @@
 #pragma once
 #include "PhysXDynamicBody.h"
+#include "PhysXCollider.h"
 
 
 namespace Jimara {
 	namespace Physics {
 		namespace PhysX {
-			class PhysXWheelCollider : public virtual PhysicsWheelCollider {
+#pragma warning(disable: 4250)
+			class PhysXWheelCollider : public virtual PhysicsWheelCollider, SingleMaterialPhysXCollider {
 			public:
 				static Reference<PhysXWheelCollider> Create(
 					PhysXDynamicBody* body,
@@ -45,44 +47,19 @@ namespace Jimara {
 				/// <param name="transform"> Pose matrix (only rotation and translation are allowed; scale is not supported and will result in failures) </param>
 				virtual void SetLocalPose(const Matrix4& transform) override;
 
-				/// <summary> True, if the collider is trigger </summary>
-				virtual bool IsTrigger()const override;
-
-				/// <summary>
-				/// Sets trigger flag
-				/// </summary>
-				/// <param name="trigger"> If true, the collider will be made a trigger </param>
-				virtual void SetTrigger(bool trigger) override;
-
-				/// <summary> Layer for contact filtering </summary>
-				virtual Layer GetLayer()const override;
-
-				/// <summary>
-				/// Sets layer for contact filtering
-				/// </summary>
-				/// <param name="layer"> Layer to set </param>
-				virtual void SetLayer(Layer layer) override;
-
-				/// <summary>
-				/// Currently set material
-				/// (nullptr is never returned; if material, set bu the user is nullptr, the system should pick the globally available default material)
-				/// </summary>
-				virtual PhysicsMaterial* Material()const override;
-
-				/// <summary>
-				/// Sets material
-				/// </summary>
-				/// <param name="material"> Material to set (nullptr means default material) </param>
-				virtual void SetMaterial(PhysicsMaterial* material) override;
-
 
 			private:
-				PhysXWheelCollider(EventListener* listener, Object* car, Object* data);
+				PhysXWheelCollider(
+					EventListener* listener, 
+					Object* car, Object* data, 
+					physx::PxShape* shape, PhysXMaterial* material,
+					bool active);
 
 				struct Helpers;
 				const Reference<Object> m_car;
 				const Reference<Object> m_data;
 			};
+#pragma warning(default: 4250)
 		}
 	}
 }
