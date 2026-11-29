@@ -34,7 +34,7 @@ namespace Jimara {
 						vertUsed.resize(reader.VertCount());
 						for (uint32_t i = 0; i < reader.VertCount(); i++)
 							vertUsed[i] = false;
-						for (size_t i = 0u; i < reader.FaceCount(); i++) {
+						for (uint32_t i = 0u; i < reader.FaceCount(); i++) {
 							const TriangleFace& face = reader.Face(i);
 							vertUsed[face.a] = true;
 							vertUsed[face.b] = true;
