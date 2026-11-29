@@ -1,5 +1,7 @@
 #pragma once
 #include "PhysicsCollider.h"
+#include "PhysicsWheelCollider.h"
+
 
 namespace Jimara {
 	namespace Physics {
@@ -199,6 +201,21 @@ namespace Jimara {
 			/// </summary>
 			/// <param name="mask"> Constraint bitmask </param>
 			virtual void SetLockFlags(LockFlagMask mask) = 0;
+
+			/// <summary>
+			/// Adds a wheel collider.
+			/// </summary>
+			/// <param name="shape"> Wheel shape </param>
+			/// <param name="material"> Physics material for the collider </param>
+			/// <param name="suspension"> Wheel suspension </param>
+			/// <param name="limits"> Wheel limits </param>
+			/// <param name="listener"> Collider event listener </param>
+			/// <param name="enabled"> If true, the collider will start-off enabled </param>
+			/// <returns> New collider, attached to the rigidbody </returns>
+			virtual Reference<PhysicsWheelCollider> AddWheelCollider(
+				const WheelShape& shape, PhysicsMaterial* material,
+				const WheelSuspension& suspension = {}, const WheelLimits& limits = {},
+				PhysicsCollider::EventListener* listener = nullptr, bool enabled = true) = 0;
 		};
 
 		/// <summary>
