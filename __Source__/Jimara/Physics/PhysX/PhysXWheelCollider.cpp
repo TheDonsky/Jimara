@@ -220,7 +220,8 @@ namespace Jimara {
 				const WheelShape& shape, PhysicsMaterial* material,
 				const WheelSuspension& suspension, const WheelLimits& limits,
 				PhysicsCollider::EventListener* listener, bool enabled) {
-				
+
+
 				auto fail = [&](const auto... message) {
 					body->Scene()->APIInstance()->Log()->Error("PhysXWheelCollider::Create - ", message...);
 					return nullptr;
@@ -233,6 +234,11 @@ namespace Jimara {
 				if (car == nullptr)
 					return fail("Failed to obtain the car for given dynamic body! [File: ", __FILE__, "; Line: ", __LINE__, "]");
 				assert(car->ObjectCacheKey() == body);
+
+				// Warn about the implementation being incomplete..
+				body->Scene()->APIInstance()->Log()->Warning("PhysXWheelCollider::Create - ",
+					"Wheel colliders are not yet fully implemented and are not ready to be used in real projects just yet! ",
+					"[File: ", __FILE__, "; Line: ", __LINE__, "]");
 
 				// Create data:
 				const Reference<Helpers::Data> data = Object::Instantiate<Helpers::Data>();
