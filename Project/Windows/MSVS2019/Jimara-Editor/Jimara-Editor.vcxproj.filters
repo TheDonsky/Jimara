@@ -246,6 +246,9 @@
     <ClCompile Include="__SRC__\ActionManagement\EditorDragAndDrop.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
+    <ClCompile Include="__SRC__\Gizmos\ComponentGizmos\Physics\WheelColliderGizmo.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
   </ItemGroup>
   <ItemGroup>
     <ClInclude Include="__SRC__\Environment\EditorScene.h">
@@ -504,6 +507,9 @@
       <Filter>Header Files</Filter>
     </ClInclude>
     <ClInclude Include="__SRC__\ActionManagement\EditorDragAndDrop.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="__SRC__\Gizmos\ComponentGizmos\Physics\WheelColliderGizmo.h">
       <Filter>Header Files</Filter>
     </ClInclude>
   </ItemGroup>

@@ -246,6 +246,7 @@
     <ClCompile Include="__SRC__\Gizmos\ComponentGizmos\Physics\CapsuleColliderGizmo.cpp" />
     <ClCompile Include="__SRC__\Gizmos\ComponentGizmos\Physics\MeshColliderGizmo.cpp" />
     <ClCompile Include="__SRC__\Gizmos\ComponentGizmos\Physics\SphereColliderGizmo.cpp" />
+    <ClCompile Include="__SRC__\Gizmos\ComponentGizmos\Physics\WheelColliderGizmo.cpp" />
     <ClCompile Include="__SRC__\Gizmos\ComponentGizmos\TransformGizmo.cpp" />
     <ClCompile Include="__SRC__\Gizmos\Gizmo.cpp" />
     <ClCompile Include="__SRC__\Gizmos\GizmoCreator.cpp" />
@@ -329,6 +330,7 @@
     <ClInclude Include="__SRC__\Gizmos\ComponentGizmos\Physics\CapsuleColliderGizmo.h" />
     <ClInclude Include="__SRC__\Gizmos\ComponentGizmos\Physics\MeshColliderGizmo.h" />
     <ClInclude Include="__SRC__\Gizmos\ComponentGizmos\Physics\SphereColliderGizmo.h" />
+    <ClInclude Include="__SRC__\Gizmos\ComponentGizmos\Physics\WheelColliderGizmo.h" />
     <ClInclude Include="__SRC__\Gizmos\ComponentGizmos\TransformGizmo.h" />
     <ClInclude Include="__SRC__\Gizmos\Gizmo.h" />
     <ClInclude Include="__SRC__\Gizmos\GizmoCreator.h" />
