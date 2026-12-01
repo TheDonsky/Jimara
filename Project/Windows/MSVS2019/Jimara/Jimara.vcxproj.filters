@@ -729,6 +729,9 @@
     <ClCompile Include="__SRC__\Physics\PhysX\PhysXConvexMeshCollider.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
+    <ClCompile Include="__SRC__\Components\Physics\WheelCollider.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
   </ItemGroup>
   <ItemGroup>
     <ClInclude Include="__SRC__\Core\Object.h">
@@ -1728,6 +1731,9 @@
       <Filter>Header Files</Filter>
     </ClInclude>
     <ClInclude Include="__SRC__\Physics\PhysX\PhysXConvexMeshCollider.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="__SRC__\Components\Physics\WheelCollider.h">
       <Filter>Header Files</Filter>
     </ClInclude>
   </ItemGroup>

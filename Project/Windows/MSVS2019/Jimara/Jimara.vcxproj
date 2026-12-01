@@ -312,6 +312,7 @@ copy "$(ProjectDir)..\..\..\..\Jimara-ThirdParty\OpenAL\bin\Windows\$(Platform)\
     <ClCompile Include="__SRC__\Components\Physics\Rigidbody.cpp" />
     <ClCompile Include="__SRC__\Components\Physics\SphereCollider.cpp" />
     <ClCompile Include="__SRC__\Components\Level\Subscene.cpp" />
+    <ClCompile Include="__SRC__\Components\Physics\WheelCollider.cpp" />
     <ClCompile Include="__SRC__\Components\PostFX\BloomEffect.cpp" />
     <ClCompile Include="__SRC__\Components\PostFX\Tonemapper.cpp" />
     <ClCompile Include="__SRC__\Components\Transform.cpp" />
@@ -562,6 +563,7 @@ copy "$(ProjectDir)..\..\..\..\Jimara-ThirdParty\OpenAL\bin\Windows\$(Platform)\
     <ClInclude Include="__SRC__\Components\Physics\Rigidbody.h" />
     <ClInclude Include="__SRC__\Components\Physics\SphereCollider.h" />
     <ClInclude Include="__SRC__\Components\Level\Subscene.h" />
+    <ClInclude Include="__SRC__\Components\Physics\WheelCollider.h" />
     <ClInclude Include="__SRC__\Components\PostFX\BloomEffect.h" />
     <ClInclude Include="__SRC__\Components\PostFX\Tonemapper.h" />
     <ClInclude Include="__SRC__\Components\Transform.h" />
