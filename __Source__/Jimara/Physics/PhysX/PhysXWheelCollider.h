@@ -29,9 +29,6 @@ namespace Jimara {
 
 				virtual void SetLimits(const WheelLimits& limits) override;
 
-				/// <summary> If true, the collider is currently active and attached to the corresponding body </summary>
-				virtual bool Active()const override;
-
 				/// <summary>
 				/// Enables or disables the collider
 				/// </summary>
@@ -52,7 +49,7 @@ namespace Jimara {
 				PhysXWheelCollider(
 					EventListener* listener, 
 					Object* car, Object* data, 
-					physx::PxShape* shape, PhysXMaterial* material,
+					PhysXMaterial* material,
 					bool active);
 
 				struct Helpers;

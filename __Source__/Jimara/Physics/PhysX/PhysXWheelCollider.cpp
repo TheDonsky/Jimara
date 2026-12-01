@@ -1,6 +1,7 @@
 #include "PhysXWheelCollider.h"
 #include "../../Core/Collections/ObjectSet.h"
 #include "../../Data/Geometry/MeshGenerator.h"
+#include "../../Data/Geometry/MeshModifiers.h"
 #include "PhysXConvexCollisionMesh.h"
 
 
@@ -65,7 +66,9 @@ namespace Jimara {
 										physx->Log()->Error("PhysXWheelCollider::Helpers::WheelCollisionShape::Get - ", message...);
 										return nullptr;
 										};
-									static const Reference<TriMesh> mesh = GenerateMesh::Tri::Cylinder(Vector3(0.0f, 0.0f, 0.0f), 1.0f, 1.0f, 24u, "Wheel");
+									static const Reference<TriMesh> mesh = ModifyMesh::Transform(
+										GenerateMesh::Tri::Cylinder(Vector3(0.0f, 0.0f, 0.0f), 1.0f, 1.0f, 24u, "Wheel"),
+										Math::MatrixFromEulerAngles(Vector3(0.0f, 0.0f, 90.0f)));
 									if (mesh == nullptr)
 										return fail("Could not create cylinder mesh for the wheel shapes! [File: ", __FILE__, "; Line: ", __LINE__, "]");
 									const Reference<PhysXConvexCollisionMesh> shape = Object::Instantiate<PhysXConvexCollisionMesh>(physx, mesh);
@@ -95,10 +98,10 @@ namespace Jimara {
 					WheelShape shape = {};
 					WheelSuspension suspension = {};
 					WheelLimits limits = {};
+					PhysXReference<physx::PxShape> collisionShape = {};
 				};
 
 				struct Car : public virtual ObjectCache<Reference<PhysXDynamicBody>>::StoredObject {
-					std::mutex lock;
 					ObjectSet<Data> wheels;
 					Reference<VehicleContext> vehicleContext = {};
 
@@ -116,7 +119,7 @@ namespace Jimara {
 							auto fail = [&](const auto... message) {
 								body->Scene()->APIInstance()->Log()->Error("PhysXWheelCollider::Helpers::CarCache::GetCar - ", message...);
 								return nullptr;
-								};
+							};
 							Reference<Car> car = Object::Instantiate<Car>();
 							if (car == nullptr)
 								return fail("Could not allocate the car! [File: ", __FILE__, "; Line: ", __LINE__, "]");
@@ -127,6 +130,10 @@ namespace Jimara {
 							});
 					}
 				};
+
+
+
+
 
 				inline static Car* GetCar(const PhysXWheelCollider* self) {
 					assert(self != nullptr);
@@ -144,9 +151,36 @@ namespace Jimara {
 					return data;
 				}
 
-				inline static std::unique_lock<decltype(Car::lock)> CarLock(const PhysXWheelCollider* self) {
+				inline static PhysXScene::WriteLock CarLock(const PhysXWheelCollider* self) {
+					return PhysXScene::WriteLock(GetCar(self)->ObjectCacheKey()->Scene());
+				}
+
+				inline static bool ActivateWheel(const PhysXWheelCollider* self) {
 					Car* const car = GetCar(self);
-					return std::unique_lock<decltype(Car::lock)>(car->lock);
+					assert(car != nullptr);
+					Data* const wheel = GetData(self);
+					assert(wheel != nullptr);
+					auto carLock = CarLock(self);
+
+					const bool added = car->wheels.Add(wheel);
+					if (added && car->wheels.Size() == 1u) {
+						// __TODO__: Subscribe to pre-update of the scene.
+					}
+					return added;
+				}
+
+				inline static bool DeactivateWheel(const PhysXWheelCollider* self) {
+					Car* const car = GetCar(self);
+					assert(car != nullptr);
+					Data* const wheel = GetData(self);
+					assert(wheel != nullptr);
+					auto carLock = CarLock(self);
+
+					const bool removed = car->wheels.Remove(wheel);
+					if (removed && car->wheels.Size() <= 0u) {
+						// __TODO__: Unsubscribe to pre-update of the scene.
+					}
+					return removed;
 				}
 			};
 
@@ -155,48 +189,30 @@ namespace Jimara {
 			PhysXWheelCollider::PhysXWheelCollider(
 				EventListener* listener,
 				Object* car, Object* data,
-				physx::PxShape* shape, PhysXMaterial* material,
+				PhysXMaterial* material,
 				bool active)
 				: PhysicsCollider(listener)
 				, PhysXCollider(
 					dynamic_cast<Helpers::Car*>(car)->ObjectCacheKey(),
-					shape,
+					dynamic_cast<Helpers::Data*>(data)->collisionShape,
 					listener, 
 					active)
 				, SingleMaterialPhysXCollider(
 					dynamic_cast<Helpers::Car*>(car)->ObjectCacheKey(),
-					shape,
+					dynamic_cast<Helpers::Data*>(data)->collisionShape,
 					material,
 					listener,
 					active)
 				, m_car(dynamic_cast<Helpers::Car*>(car))
 				, m_data(dynamic_cast<Helpers::Data*>(data)) {
 
-				// Essentially, this is Enable();
-				
-				Helpers::Car* const carInstance = Helpers::GetCar(this);
-				Helpers::Data* const wheelData = Helpers::GetData(this);
-
-				std::unique_lock<decltype(carInstance->lock)> carLock;
-				const bool added = carInstance->wheels.Add(wheelData);
-				assert(added);
-				if (carInstance->wheels.Size() == 1u) {
-					// __TODO__: Subscribe to pre-update of the scene.
-				}
+				assert(active == Active());
+				if (active)
+					Helpers::ActivateWheel(this);
 			}
 
 			PhysXWheelCollider::~PhysXWheelCollider() {
-				// Essentially, this is Disable();
-
-				Helpers::Car* const carInstance = Helpers::GetCar(this);
-				Helpers::Data* const wheelData = Helpers::GetData(this);
-
-				std::unique_lock<decltype(carInstance->lock)> carLock;
-				const bool removed = carInstance->wheels.Remove(wheelData);
-				assert(removed);
-				if (carInstance->wheels.Size() <= 0u) {
-					// __TODO__: Unsubscribe to pre-update of the scene.
-				}
+				Helpers::DeactivateWheel(this);
 			}
 
 			Reference<PhysXWheelCollider> PhysXWheelCollider::Create(
@@ -228,19 +244,18 @@ namespace Jimara {
 				if (apiMaterial == nullptr)
 					return fail("Failed to resolve the material! [File: ", __FILE__, "; Line: ", __LINE__, "]");
 
-				
-				// __TODO__: Manage car resources..
-
-				
 				// Collision shape:
 				physx::PxShape* collisionShape = (*dynamic_cast<PhysXInstance*>(body->Scene()->APIInstance()))->createShape(
-					physx::PxConvexMeshGeometry(car->vehicleContext->shape->PhysXMesh(), physx::PxMeshScale(Translate(Vector3(1.0f, 1.0f, 1.0f)))),
+					physx::PxConvexMeshGeometry(
+						car->vehicleContext->shape->PhysXMesh(), 
+						physx::PxMeshScale(Translate(Vector3(shape.width, shape.radius, shape.radius)))),
 					*(*apiMaterial), true);
 				if (collisionShape == nullptr)
 					return fail("Failed to collision shape for the wheel! [File: ", __FILE__, "; Line: ", __LINE__, "]");
+				data->collisionShape = collisionShape;
 
 				// Create the wheel:
-				const Reference<PhysXWheelCollider> collider = new PhysXWheelCollider(listener, car, data, collisionShape, apiMaterial, enabled);
+				const Reference<PhysXWheelCollider> collider = new PhysXWheelCollider(listener, car, data, apiMaterial, enabled);
 				assert(collider != nullptr);
 				collider->ReleaseRef();
 				return collider;
@@ -253,7 +268,14 @@ namespace Jimara {
 
 			void PhysXWheelCollider::SetShape(const WheelShape& shape) {
 				auto lock = Helpers::CarLock(this);
-				Helpers::GetData(this)->shape = shape;
+				WheelShape& curShape = Helpers::GetData(this)->shape;
+				if (curShape.radius != shape.radius || curShape.width != shape.width) {
+					PhysXScene::WriteLock sceneLock(Body()->Scene());
+					PhysXCollider::Shape()->setGeometry(physx::PxConvexMeshGeometry(
+						Helpers::GetCar(this)->vehicleContext->shape->PhysXMesh(),
+						physx::PxMeshScale(Translate(Vector3(shape.width, shape.radius, shape.radius)))));
+				}
+				curShape = shape;
 			}
 
 			WheelSuspension PhysXWheelCollider::Suspension()const {
@@ -276,13 +298,13 @@ namespace Jimara {
 				Helpers::GetData(this)->limits = limits;
 			}
 
-			bool PhysXWheelCollider::Active()const {
-				// __TODO__: Implement this crap! (This is probably fine)
-				return SingleMaterialPhysXCollider::Active();
-			}
-
 			void PhysXWheelCollider::SetActive(bool active) {
-				// __TODO__: Implement this crap! (We need to add and remove the wheel from the car representation, when this happens...)
+				auto lock = Helpers::CarLock(this);
+				if (Active() == active)
+					return;
+				if (active)
+					Helpers::ActivateWheel(this);
+				else Helpers::DeactivateWheel(this);
 				SingleMaterialPhysXCollider::SetActive(active);
 			}
 
