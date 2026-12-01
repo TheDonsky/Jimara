@@ -173,6 +173,9 @@ namespace Jimara {
 		/// <returns> Physics::PhysicsCollider to be used by the collider </returns>
 		virtual Reference<Physics::PhysicsCollider> GetPhysicsCollider(Physics::PhysicsCollider* old, Physics::PhysicsBody* body, Vector3 scale, Physics::PhysicsCollider::EventListener* listener) = 0;
 
+		/// <summary> Current underlying physics collider (if present; same as the one returned from GetPhysicsCollider() previously) </summary>
+		inline Physics::PhysicsCollider* GetUnderlyingCollider()const { return m_collider; }
+
 	private:
 		// Main listener, associated with this collider
 		const Reference<Physics::PhysicsCollider::EventListener> m_listener;
