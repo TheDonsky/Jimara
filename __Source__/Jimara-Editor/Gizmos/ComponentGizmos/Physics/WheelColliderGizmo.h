@@ -27,8 +27,9 @@ namespace Jimara {
 			virtual void Update()override;
 
 		protected:
-			// Underlying renderer
-			const Reference<MeshRenderer> m_renderer;
+			// Underlying renderers
+			const Reference<MeshRenderer> m_wheelCircleRenderer;
+			const Reference<MeshRenderer> m_wheelSuspensionLineRenderer;
 		};
 	}
 
