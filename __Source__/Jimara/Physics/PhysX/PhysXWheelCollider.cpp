@@ -304,6 +304,11 @@ namespace Jimara {
 				Helpers::GetData(this)->limits = limits;
 			}
 
+			float PhysXWheelCollider::SuspensionDrop()const {
+				// __TODO__: Implement this crap!
+				return 0.0f;
+			}
+
 			void PhysXWheelCollider::SetActive(bool active) {
 				auto lock = Helpers::CarLock(this);
 				if (Active() == active)

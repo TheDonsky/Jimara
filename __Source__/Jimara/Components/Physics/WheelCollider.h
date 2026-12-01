@@ -38,6 +38,18 @@ namespace Jimara {
 		/// <param name="value"> Width of the wheel </param>
 		void SetWidth(float value);
 
+		/// <summary> Wheel suspension delta (local direction times amount) </summary>
+		Vector3 SuspensionDelta()const;
+
+		/// <summary>
+		/// Sets wheel suspension delta.
+		/// </summary>
+		/// <param name="delta"> Local direction times amount </param>
+		void SetSuspensionDelta(const Vector3& delta);
+
+		/// <summary> Current amount of suspension drop. </summary>
+		float SuspensionDrop()const;
+
 		/// <summary> Physics material, used by the collider (nullptr means the default material) </summary>
 		virtual Physics::PhysicsMaterial* Material()const override;
 
@@ -78,7 +90,10 @@ namespace Jimara {
 		Reference<Physics::PhysicsMaterial> m_material;
 
 		// Wheel Shape
-		Physics::WheelShape m_wheelShape = { 0.5f, 0.125f };
+		Physics::WheelShape m_wheelShape = { 0.25f, 0.125f };
+
+		// Wheel suspension delta (local direction times amount)
+		Vector3 m_suspensionDelta = Math::Down();
 	};
 
 	// Type detail callbacks

@@ -29,6 +29,8 @@ namespace Jimara {
 
 				virtual void SetLimits(const WheelLimits& limits) override;
 
+				virtual float SuspensionDrop()const override;
+
 				/// <summary>
 				/// Enables or disables the collider
 				/// </summary>

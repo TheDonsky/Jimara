@@ -34,6 +34,8 @@ namespace Jimara {
 			virtual WheelLimits Limits()const = 0;
 
 			virtual void SetLimits(const WheelLimits& limits) = 0;
+
+			virtual float SuspensionDrop()const = 0;
 		};
 	}
 }

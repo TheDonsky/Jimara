@@ -34,6 +34,24 @@ namespace Jimara {
 		ColliderDirty();
 	}
 
+	Vector3 WheelCollider::SuspensionDelta()const {
+		return m_suspensionDelta;
+	}
+
+	void WheelCollider::SetSuspensionDelta(const Vector3& delta) {
+		if (m_suspensionDelta == delta)
+			return;
+		m_suspensionDelta = delta;
+		ColliderDirty();
+	}
+
+	float WheelCollider::SuspensionDrop()const {
+		const Physics::PhysicsWheelCollider* collider = dynamic_cast<const Physics::PhysicsWheelCollider*>(GetUnderlyingCollider());
+		if (collider == nullptr)
+			return 0.0f;
+		else return collider->SuspensionDrop();
+	}
+
 	Physics::PhysicsMaterial* WheelCollider::Material()const { return m_material; }
 
 	void WheelCollider::SetMaterial(Physics::PhysicsMaterial* material) {
@@ -47,6 +65,7 @@ namespace Jimara {
 		JIMARA_SERIALIZE_FIELDS(this, recordElement) {
 			JIMARA_SERIALIZE_FIELD_GET_SET(Radius, SetRadius, "Radius", "Wheel radius");
 			JIMARA_SERIALIZE_FIELD_GET_SET(Width, SetWidth, "Width", "Wheel width");
+			JIMARA_SERIALIZE_FIELD_GET_SET(SuspensionDelta, SetSuspensionDelta, "Suspension", "Wheel suspension delta (local direction times amount)");
 			JIMARA_SERIALIZE_FIELD_GET_SET(Material, SetMaterial, "Material", "Physics material");
 		};
 	}
@@ -86,10 +105,17 @@ namespace Jimara {
 			shape.width = Width() * std::abs(scale.x);
 		}
 
+		Physics::WheelSuspension suspension = {};
+		{
+			suspension.delta = m_suspensionDelta;
+			suspension.strength = 1.0f;
+		}
+
 		Physics::PhysicsWheelCollider* wheel = dynamic_cast<Physics::PhysicsWheelCollider*>(old);
 		if (wheel != nullptr) {
 			wheel->SetShape(shape);
 			wheel->SetMaterial(m_material);
+			wheel->SetSuspension(suspension);
 			return wheel;
 		}
 		else {
@@ -98,7 +124,7 @@ namespace Jimara {
 				Context()->Log()->Warning("MeshCollider::GetPhysicsCollider - Wheel colliders can only be attached to dynamic bodies!");
 				return nullptr;
 			}
-			else return dynamicBody->AddWheelCollider(shape, m_material, {}, {}, listener, true);
+			else return dynamicBody->AddWheelCollider(shape, m_material, suspension, {}, listener, true);
 		}
 	}
 }
