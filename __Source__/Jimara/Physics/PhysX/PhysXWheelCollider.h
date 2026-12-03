@@ -11,25 +11,17 @@ namespace Jimara {
 			public:
 				static Reference<PhysXWheelCollider> Create(
 					PhysXDynamicBody* body,
-					const WheelShape& shape, PhysicsMaterial* material,
-					const WheelSuspension& suspension, const WheelLimits& limits,
+					const WheelSettings& settings, PhysicsMaterial* material,
 					PhysicsCollider::EventListener* listener, bool enabled);
 
 				virtual ~PhysXWheelCollider();
 
-				virtual WheelShape Shape()const override;
+				virtual WheelSettings Settings()const override;
 
-				virtual void SetShape(const WheelShape& shape) override;
+				virtual void Configure(const WheelSettings& settings) override;
 
-				virtual WheelSuspension Suspension()const override;
-
-				virtual void SetSuspension(const WheelSuspension& suspension) override;
-
-				virtual WheelLimits Limits()const override;
-
-				virtual void SetLimits(const WheelLimits& limits) override;
-
-				virtual float SuspensionDrop()const override;
+				/// <summary> Current suspended wheel-disk pose, in wheel-space (relative to pose) </summary>
+				virtual Matrix4 DiskPose()const override;
 
 				/// <summary>
 				/// Enables or disables the collider

@@ -117,16 +117,13 @@ namespace Jimara {
 				/// <summary>
 				/// Adds a wheel collider.
 				/// </summary>
-				/// <param name="shape"> Wheel shape </param>
+				/// <param name="settings"> Wheel settings </param>
 				/// <param name="material"> Physics material for the collider </param>
-				/// <param name="suspension"> Wheel suspension </param>
-				/// <param name="limits"> Wheel limits </param>
 				/// <param name="listener"> Collider event listener </param>
 				/// <param name="enabled"> If true, the collider will start-off enabled </param>
 				/// <returns> New collider, attached to the rigidbody </returns>
 				virtual Reference<PhysicsWheelCollider> AddWheelCollider(
-					const WheelShape& shape, PhysicsMaterial* material,
-					const WheelSuspension& suspension = {}, const WheelLimits& limits = {},
+					const WheelSettings& settings, PhysicsMaterial* material,
 					PhysicsCollider::EventListener* listener = nullptr, bool enabled = true) override;
 
 				/// <summary> Underlying API object </summary>

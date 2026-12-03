@@ -113,10 +113,9 @@ namespace Jimara {
 			}
 
 			Reference<PhysicsWheelCollider> PhysXDynamicBody::AddWheelCollider(
-				const WheelShape& shape, PhysicsMaterial* material, 
-				const WheelSuspension& suspension, const WheelLimits& limits,
+				const WheelSettings& settings, PhysicsMaterial* material,
 				PhysicsCollider::EventListener* listener, bool enabled) {
-				return PhysXWheelCollider::Create(this, shape, material, suspension, limits, listener, enabled);
+				return PhysXWheelCollider::Create(this, settings, material, listener, enabled);
 			}
 
 

@@ -89,11 +89,8 @@ namespace Jimara {
 		// Used material
 		Reference<Physics::PhysicsMaterial> m_material;
 
-		// Wheel Shape
-		Physics::WheelShape m_wheelShape = { 0.25f, 0.125f };
-
-		// Wheel suspension delta (local direction times amount)
-		Vector3 m_suspensionDelta = Math::Down();
+		// Wheel Settings
+		Physics::WheelSettings m_wheelSettings = {};
 	};
 
 	// Type detail callbacks

@@ -94,19 +94,46 @@ namespace Jimara {
 
 
 
+				inline static const constexpr uint32_t FLAG_DIRTY = 1 << 0u;
+
 				struct Data : public virtual Object {
-					WheelShape shape = {};
-					WheelSuspension suspension = {};
-					WheelLimits limits = {};
+					WheelSettings settings = {};
 					PhysXReference<physx::PxShape> collisionShape = {};
+					Matrix4 pose = Math::Identity();
+				};
+
+				struct Car;
+
+				struct SymData : public virtual Object {
+					std::vector<physx::PxSweepQueryResult> sweepResults;
+					std::vector<physx::PxSweepHit> sweepHits;
+					std::vector<int> collisionShapeIndices = {};
+					physx::PxBatchQuery* sweepQuery = nullptr;
+					physx::PxVehicleWheelsSimData* wheelSymData = nullptr;
+
+					inline virtual ~SymData() {
+						if (wheelSymData != nullptr)
+							wheelSymData->free();
+						if (sweepQuery != nullptr)
+							sweepQuery->release();
+					}
+					
+					virtual size_t WheelLimit()const = 0;
+					virtual physx::PxVehicleDriveSimData* DriveSymData() = 0;
+					virtual void Update(Car* car) = 0;
 				};
 
 				struct Car : public virtual ObjectCache<Reference<PhysXDynamicBody>>::StoredObject {
 					ObjectSet<Data> wheels;
 					Reference<VehicleContext> vehicleContext = {};
+					Reference<SymData> symData = {};
+					uint32_t flags = FLAG_DIRTY;
+
+					inline PhysXDynamicBody* Body()const { return ObjectCacheKey(); }
 
 					inline virtual ~Car() {
-						// __TODO__: Cleanup any resources if need be.
+						assert(wheels.Size() <= 0u);
+						symData = nullptr;
 						vehicleContext = nullptr;
 					}
 				};
@@ -132,6 +159,302 @@ namespace Jimara {
 				};
 
 
+				static const constexpr uint32_t MIN_WHEEL_COUNT = 4u;
+				
+				// We allow for arbitrary wheel arrangements, so it's probably a good idea to keep sym data to N-wheels for now.
+				struct SymDataNW : public virtual SymData {
+					uint32_t wheelLimit = {};
+					physx::PxVehicleDriveSimDataNW symData = {};
+					physx::PxVehicleDriveNW* vehDrive = nullptr;
+
+					inline virtual ~SymDataNW() {
+						if (vehDrive != nullptr)
+							vehDrive->free();
+					}
+					
+					virtual size_t WheelLimit()const override {
+						return wheelLimit;
+					}
+
+					virtual physx::PxVehicleDriveSimData* DriveSymData() override {
+						return &symData;
+					}
+					
+					virtual void Update(Car* car) override {
+
+					}
+
+					inline static Reference<SymDataNW> Allocate(uint32_t wheelLimit, PhysXScene* scene) {
+						Reference<SymDataNW> data = Object::Instantiate<SymDataNW>();
+						assert(data != nullptr);
+
+						auto fail = [&](const auto&... message) {
+							scene->APIInstance()->Log()->Error("PhysXWheelCollider::Helpers::SymData4W::Allocate - ", message...);
+							return nullptr;
+						};
+
+						// Sweeps:
+						{
+							data->sweepResults.resize(wheelLimit);
+							data->sweepHits.resize(wheelLimit);
+							physx::PxBatchQueryDesc desc(0u, wheelLimit, 0u);
+							desc.queryMemory.userSweepResultBuffer = data->sweepResults.data();
+							desc.queryMemory.userSweepTouchBuffer = data->sweepHits.data();
+							desc.queryMemory.sweepTouchBufferSize = wheelLimit;
+							data->sweepQuery = (*scene)->createBatchQuery(desc);
+							if (data->sweepQuery == nullptr)
+								return fail("Failed to allocate batch query! [File: ", __FILE__, "; Line: ", __LINE__, "]");
+						}
+
+						// Sym data:
+						{
+							data->wheelSymData = physx::PxVehicleWheelsSimData::allocate(wheelLimit);
+							if (data->wheelSymData == nullptr)
+								return fail("Failed to allocate wheel sym data! [File: ", __FILE__, "; Line: ", __LINE__, "]");
+							data->wheelLimit = wheelLimit;
+						}
+
+						// Drive:
+						{
+							data->vehDrive = physx::PxVehicleDriveNW::allocate(wheelLimit);
+							if (data->vehDrive == nullptr)
+								return fail("Failed to allocate vehicle darive! [File: ", __FILE__, "; Line: ", __LINE__, "]");
+						}
+
+						return data;
+					}
+				};
+
+				static bool RefreshSymData(Car* car) {
+					assert(car != nullptr);
+					assert(car->Body() != nullptr);
+					
+					// No wheels, no sym:
+					if (car->wheels.Size() <= 0u) {
+						car->symData = nullptr;
+						car->flags |= FLAG_DIRTY;
+						return false;
+					}
+
+					// For the sake of simplicity, we will always recreate sym data if wheel count changes:
+					uint32_t wheelLimit = (uint32_t)car->wheels.Size();
+					wheelLimit = Math::Min(wheelLimit, uint32_t(PX_MAX_NB_WHEELS));
+					if (car->symData != nullptr && car->symData->WheelLimit() == wheelLimit) {
+						return true;
+					}
+
+					// Warn if not all wheels can be accomodated:
+					if (wheelLimit < car->wheels.Size())
+						car->Body()->Scene()->APIInstance()->Log()->
+						Warning("PhysXWheelCollider::Helpers::UpdateSymData - ",
+							"Body has more wheels attached than PhysX allows (", PX_MAX_NB_WHEELS, ")! ",
+							"Only a subset of the wheels will be active. [File: ", __FILE__, "; Line: ", __LINE__, "]");
+					
+					// Create sym-data:
+					car->symData = SymDataNW::Allocate(wheelLimit, car->Body()->Scene());
+					car->flags |= FLAG_DIRTY;
+					return car->symData != nullptr;
+				}
+
+				static void UpdateCollisionShapeIndices(Car* car) {
+					assert(car != nullptr);
+					if (car->symData == nullptr)
+						return;
+
+					// Reset if collisionShapeIndices does not have an entry for each wheel:
+					const size_t activeWheelCount = Math::Min(car->wheels.Size(), size_t(car->symData->WheelLimit()));
+					if (car->symData->collisionShapeIndices.size() != (activeWheelCount * 2u)) {
+						car->symData->collisionShapeIndices.resize(activeWheelCount * 2u);
+						for (size_t i = 0u; i < activeWheelCount; i++)
+							car->symData->collisionShapeIndices[i] = -1;
+						car->flags |= FLAG_DIRTY;
+					}
+
+					// Save old indices and mark new ones as 'not found':
+					for (size_t i = 0u; i < activeWheelCount; i++) {
+						car->symData->collisionShapeIndices[i + activeWheelCount] = car->symData->collisionShapeIndices[i];
+						car->symData->collisionShapeIndices[i] = -1;
+					}
+
+					// Iterate over shapes and find new indices:
+					const uint32_t shapeCount = (*car->Body())->getNbShapes();
+					for (uint32_t shapeId = 0u; shapeId < shapeCount; shapeId++) {
+						physx::PxShape* shape = nullptr;
+						(*car->Body())->getShapes(&shape, 1u, shapeId);
+
+						// This cycle is like max 20 iterations, for maximum allowed wheel count; lookup table would have been worse:
+						for (size_t i = 0u; i < activeWheelCount; i++) {
+							if (shape != car->wheels[i]->collisionShape)
+								continue;
+							car->symData->collisionShapeIndices[i] = shapeId;
+							break;
+						}
+					}
+					
+					// If we have a shape mismatch between old and new, we mark the state dirty:
+					for (size_t i = 0u; i < activeWheelCount; i++)
+						if (car->symData->collisionShapeIndices[i + activeWheelCount] != car->symData->collisionShapeIndices[i]) {
+							car->flags |= FLAG_DIRTY;
+							break;
+						}
+				}
+
+				static void SetupCar(Car* car) {
+					assert(car != nullptr);
+					if (car->symData == nullptr)
+						return;
+					assert(car->wheels.Size() > 0u);
+					assert(car->symData->WheelLimit() <= car->wheels.Size());
+					const physx::PxU32 wheelCount = static_cast<uint32_t>(car->symData->WheelLimit());
+					
+					// Wheels and tires:
+					physx::PxVehicleWheelData pxWheels[PX_MAX_NB_WHEELS];
+					physx::PxVehicleTireData pxTires[PX_MAX_NB_WHEELS];
+					physx::PxVec3 pxWheelCenterOfMassOffsets[PX_MAX_NB_WHEELS];
+					for (physx::PxU32 i = 0; i < wheelCount; i++)
+					{
+						Data* const wheelData = car->wheels[i].operator->();
+						const WheelSettings& settings = wheelData->settings;
+
+						// Wheel:
+						{
+							physx::PxVehicleWheelData& wheel = pxWheels[i];
+							wheel.mMass = settings.mass;
+							wheel.mMOI = 0.5f * settings.mass * settings.radius * settings.radius; // ??;
+							wheel.mRadius = settings.radius;
+							wheel.mWidth = settings.width;
+							wheel.mDampingRate = settings.dampingRate;
+							wheel.mMaxBrakeTorque = settings.maxBreakForce;
+							wheel.mMaxHandBrakeTorque = settings.maxBreakForce; // __TODO__??;
+							wheel.mMaxSteer = settings.maxSteeringAngle;
+							wheel.mToeAngle = 0.0f; // __TODO__???
+						}
+
+						// Tire:
+						{
+							physx::PxVehicleTireData& tire = pxTires[i];
+							tire.mType = 0u; // ??;
+						}
+
+						// Offset
+						{
+							pxWheelCenterOfMassOffsets[i] = Translate(Vector3(wheelData->pose[3u]));
+						}
+					}
+
+
+					// Compute the mass supported by each suspension spring:
+					physx::PxF32 suspSprungMasses[PX_MAX_NB_WHEELS];
+					const physx::PxVec3 chassisCMOffset = physx::PxVec3(0.0f, 0.0f, 0.0f);
+					const float carMass = car->Body()->Mass();
+					physx::PxVehicleComputeSprungMasses(
+						wheelCount, pxWheelCenterOfMassOffsets, // Wheels
+						chassisCMOffset, carMass, // Chasis
+						1, // Gravity is Y by default. But not sure if this is the right value here.. 
+						suspSprungMasses);
+
+
+					// Suspensions and wheel geometry:
+					physx::PxVehicleSuspensionData pxSuspensions[PX_MAX_NB_WHEELS];
+					physx::PxVec3 suspTravelDirections[PX_MAX_NB_WHEELS];
+					physx::PxVec3 wheelCentreCMOffsets[PX_MAX_NB_WHEELS];
+					physx::PxVec3 suspForceAppCMOffsets[PX_MAX_NB_WHEELS];
+					physx::PxVec3 tireForceAppCMOffsets[PX_MAX_NB_WHEELS];
+					for (physx::PxU32 i = 0; i < wheelCount; i++)
+					{
+						Data* const wheelData = car->wheels[i];
+						const WheelSettings& settings = wheelData->settings;
+						const Vector3 suspensionDelta = Vector3(wheelData->pose * Vector4(settings.suspensionDelta, 0.0f));
+						const float suspensionAmount = Math::Magnitude(suspensionDelta);
+						const Vector3 suspensionDirection =
+							(suspensionAmount < std::numeric_limits<float>::epsilon()) ? Math::Down() : (suspensionDelta / suspensionAmount);
+
+						// Suspensions:
+						{
+							physx::PxVehicleSuspensionData& suspension = pxSuspensions[i];
+							suspension.mMaxCompression = suspensionAmount; // ??
+							suspension.mMaxDroop = suspensionAmount * settings.maxSuspensionDroop;
+							suspension.mSpringStrength = settings.suspensionStrength;
+							suspension.mSpringDamperRate = 2.0f * 0.4f * std::sqrt(suspension.mSpringStrength * suspension.mSprungMass); // ?? Don't fully get this one, but fine.
+							suspension.mSprungMass = suspSprungMasses[i];
+
+							suspension.mCamberAtRest = 0.0f;           // __TODO__??;
+							suspension.mCamberAtMaxDroop = 0.0f;       // __TODO__??;
+							suspension.mCamberAtMaxCompression = 0.0f; // __TODO__??;
+						}
+
+						// Geometry:
+						{
+							physx::PxVec3& suspensionDir = suspTravelDirections[i];
+							suspensionDir = Translate(suspensionDirection);
+
+							physx::PxVec3& wheelOffset = wheelCentreCMOffsets[i];
+							wheelOffset = pxWheelCenterOfMassOffsets[i] - chassisCMOffset;
+							
+							suspForceAppCMOffsets[i] = wheelOffset + suspensionDir * suspensionAmount;
+							tireForceAppCMOffsets[i] = suspForceAppCMOffsets[i]; // ??
+						}
+					}
+
+					//Set up the filter data of the raycast that will be issued by each suspension.
+					physx::PxFilterData qryFilterData;
+					// setupNonDrivableSurface(qryFilterData); // __TODO__?..
+
+					// Apply to wheel data:
+					physx::PxVehicleWheelsSimData* const wheelsSimData = car->symData->wheelSymData;
+					assert(wheelsSimData != nullptr);
+					for (physx::PxU32 i = 0; i < wheelCount; i++)
+					{
+						wheelsSimData->setWheelData(i, pxWheels[i]);
+						wheelsSimData->setTireData(i, pxTires[i]);
+						wheelsSimData->setSuspensionData(i, pxSuspensions[i]);
+						wheelsSimData->setSuspTravelDirection(i, suspTravelDirections[i]);
+						wheelsSimData->setWheelCentreOffset(i, wheelCentreCMOffsets[i]);
+						wheelsSimData->setSuspForceAppPointOffset(i, suspForceAppCMOffsets[i]);
+						wheelsSimData->setTireForceAppPointOffset(i, tireForceAppCMOffsets[i]);
+						wheelsSimData->setSceneQueryFilterData(i, qryFilterData);
+						wheelsSimData->setWheelShapeMapping(i, car->symData->collisionShapeIndices[i]);
+						wheelsSimData->enableWheel(i); // Just in case..
+					}
+				}
+
+
+				static void UpdateCar(Car* car) {
+					assert(car != nullptr);
+					auto carLock = PhysXScene::WriteLock(car->Body()->Scene());
+					
+					if (!RefreshSymData(car))
+						return;
+
+					UpdateCollisionShapeIndices(car);
+
+					if ((car->flags & FLAG_DIRTY) != 0) {
+
+						// Log car settings:
+						{
+							std::stringstream stream;
+							stream << "Setting up car:" << std::endl << std::endl;
+							for (size_t i = 0u; i < car->wheels.Size(); i++) {
+								const Data* wheel = car->wheels[i];
+								stream <<
+									" Wheel " << i << ":" << std::endl <<
+									"   Shape: R=" << wheel->settings.radius << "; W=" << wheel->settings.width << "." << std::endl <<
+									"   Suspension: Delta=" << wheel->settings.suspensionDelta << "; Str=" << wheel->settings.suspensionStrength << "." << std::endl <<
+									"   Limits: MaxTorque=" << wheel->settings.maxTorque << "." << std::endl << std::endl;
+							}
+							car->Body()->Scene()->APIInstance()->Log()->Info(stream.str());
+						}
+
+						SetupCar(car);
+						
+						// __TODO__: Reset car, probably..
+						car->flags &= ~FLAG_DIRTY;
+					}
+
+					// __TODO__: Simulate car.
+				}
+
+
 
 
 
@@ -152,7 +475,7 @@ namespace Jimara {
 				}
 
 				inline static PhysXScene::WriteLock CarLock(const PhysXWheelCollider* self) {
-					return PhysXScene::WriteLock(GetCar(self)->ObjectCacheKey()->Scene());
+					return PhysXScene::WriteLock(GetCar(self)->Body()->Scene());
 				}
 
 				inline static bool ActivateWheel(const PhysXWheelCollider* self) {
@@ -163,8 +486,12 @@ namespace Jimara {
 					auto carLock = CarLock(self);
 
 					const bool added = car->wheels.Add(wheel);
+					if (added)
+						car->flags |= FLAG_DIRTY;
 					if (added && car->wheels.Size() == 1u) {
-						// __TODO__: Subscribe to pre-update of the scene.
+						// Subscribe to pre-update of the scene:
+						car->symData = nullptr;
+						car->Body()->Scene()->OnPreSimulate() += Callback(&Helpers::UpdateCar, car);
 					}
 					return added;
 				}
@@ -177,8 +504,11 @@ namespace Jimara {
 					auto carLock = CarLock(self);
 
 					const bool removed = car->wheels.Remove(wheel);
+					if (removed)
+						car->flags |= FLAG_DIRTY;
 					if (removed && car->wheels.Size() <= 0u) {
-						// __TODO__: Unsubscribe to pre-update of the scene.
+						// Unsubscribe from pre-update of the scene:
+						car->Body()->Scene()->OnPreSimulate() -= Callback(&Helpers::UpdateCar, car);
 					}
 					return removed;
 				}
@@ -209,6 +539,8 @@ namespace Jimara {
 				assert(active == Active());
 				if (active)
 					Helpers::ActivateWheel(this);
+				assert(Helpers::GetData(this)->pose == Math::Identity());
+				SingleMaterialPhysXCollider::SetLocalPose(Helpers::GetData(this)->pose);
 			}
 
 			PhysXWheelCollider::~PhysXWheelCollider() {
@@ -217,8 +549,7 @@ namespace Jimara {
 
 			Reference<PhysXWheelCollider> PhysXWheelCollider::Create(
 				PhysXDynamicBody* body,
-				const WheelShape& shape, PhysicsMaterial* material,
-				const WheelSuspension& suspension, const WheelLimits& limits,
+				const WheelSettings& settings, PhysicsMaterial* material,
 				PhysicsCollider::EventListener* listener, bool enabled) {
 
 
@@ -242,6 +573,7 @@ namespace Jimara {
 
 				// Create data:
 				const Reference<Helpers::Data> data = Object::Instantiate<Helpers::Data>();
+				data->settings = settings;
 				assert(data != nullptr);
 
 				// Material:
@@ -254,7 +586,7 @@ namespace Jimara {
 				physx::PxShape* collisionShape = (*dynamic_cast<PhysXInstance*>(body->Scene()->APIInstance()))->createShape(
 					physx::PxConvexMeshGeometry(
 						car->vehicleContext->shape->PhysXMesh(), 
-						physx::PxMeshScale(Translate(Vector3(shape.width, shape.radius, shape.radius)))),
+						physx::PxMeshScale(Translate(Vector3(settings.width, settings.radius, settings.radius)))),
 					*(*apiMaterial), true);
 				if (collisionShape == nullptr)
 					return fail("Failed to collision shape for the wheel! [File: ", __FILE__, "; Line: ", __LINE__, "]");
@@ -267,46 +599,35 @@ namespace Jimara {
 				return collider;
 			}
 
-			WheelShape PhysXWheelCollider::Shape()const {
+			WheelSettings PhysXWheelCollider::Settings()const {
 				auto lock = Helpers::CarLock(this);
-				return Helpers::GetData(this)->shape;
+				return Helpers::GetData(this)->settings;
 			}
 
-			void PhysXWheelCollider::SetShape(const WheelShape& shape) {
+			void PhysXWheelCollider::Configure(const WheelSettings& settings) {
 				auto lock = Helpers::CarLock(this);
-				WheelShape& curShape = Helpers::GetData(this)->shape;
-				if (curShape.radius != shape.radius || curShape.width != shape.width) {
+				WheelSettings& curSettings = Helpers::GetData(this)->settings;
+
+				// Exit if settings are intact:
+				if (settings == curSettings)
+					return;
+				
+				// Update shape:
+				{
 					PhysXScene::WriteLock sceneLock(Body()->Scene());
 					PhysXCollider::Shape()->setGeometry(physx::PxConvexMeshGeometry(
 						Helpers::GetCar(this)->vehicleContext->shape->PhysXMesh(),
-						physx::PxMeshScale(Translate(Vector3(shape.width, shape.radius, shape.radius)))));
+						physx::PxMeshScale(Translate(Vector3(settings.width, settings.radius, settings.radius)))));
 				}
-				curShape = shape;
+				curSettings = settings;
+
+				// Mark dirty:
+				Helpers::GetCar(this)->flags |= Helpers::FLAG_DIRTY;
 			}
 
-			WheelSuspension PhysXWheelCollider::Suspension()const {
-				auto lock = Helpers::CarLock(this);
-				return Helpers::GetData(this)->suspension;
-			}
-
-			void PhysXWheelCollider::SetSuspension(const WheelSuspension& suspension) {
-				auto lock = Helpers::CarLock(this);
-				Helpers::GetData(this)->suspension = suspension;
-			}
-
-			WheelLimits PhysXWheelCollider::Limits()const {
-				auto lock = Helpers::CarLock(this);
-				return Helpers::GetData(this)->limits;
-			}
-
-			void PhysXWheelCollider::SetLimits(const WheelLimits& limits) {
-				auto lock = Helpers::CarLock(this);
-				Helpers::GetData(this)->limits = limits;
-			}
-
-			float PhysXWheelCollider::SuspensionDrop()const {
+			Matrix4 PhysXWheelCollider::DiskPose()const {
 				// __TODO__: Implement this crap!
-				return 0.0f;
+				return Math::Identity();
 			}
 
 			void PhysXWheelCollider::SetActive(bool active) {
@@ -320,13 +641,19 @@ namespace Jimara {
 			}
 
 			Matrix4 PhysXWheelCollider::GetLocalPose()const {
-				// __TODO__: Implement this crap! (Suspension will move the pose, but we should ignore that...)
-				return SingleMaterialPhysXCollider::GetLocalPose();
+				// Suspension will move the pose, but we should ignore that...
+				return Helpers::GetData(this)->pose;
 			}
 
 			void PhysXWheelCollider::SetLocalPose(const Matrix4& transform) {
-				// __TODO__: Implement this crap! (Suspension will move the pose, but we should ignore that...)
-				SingleMaterialPhysXCollider::SetLocalPose(transform);
+				Matrix4& pose = Helpers::GetData(this)->pose;
+				if (transform == pose)
+					return;
+
+				// Update and mark dirty:
+				pose = transform;
+				SingleMaterialPhysXCollider::SetLocalPose(pose);
+				Helpers::GetCar(this)->flags |= Helpers::FLAG_DIRTY;
 			}
 		}
 	}

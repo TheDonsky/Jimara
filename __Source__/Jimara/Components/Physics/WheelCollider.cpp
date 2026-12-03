@@ -13,35 +13,35 @@ namespace Jimara {
 	}
 
 	float WheelCollider::Radius()const { 
-		return m_wheelShape.radius; 
+		return m_wheelSettings.radius; 
 	}
 
 	void WheelCollider::SetRadius(float value) {
-		if (m_wheelShape.radius == value) 
+		if (m_wheelSettings.radius == value)
 			return;
-		m_wheelShape.radius = value;
+		m_wheelSettings.radius = value;
 		ColliderDirty();
 	}
 
 	float WheelCollider::Width()const { 
-		return m_wheelShape.width;
+		return m_wheelSettings.width;
 	}
 
 	void WheelCollider::SetWidth(float value) {
-		if (m_wheelShape.width == value) 
+		if (m_wheelSettings.width == value)
 			return;
-		m_wheelShape.width = value;
+		m_wheelSettings.width = value;
 		ColliderDirty();
 	}
 
 	Vector3 WheelCollider::SuspensionDelta()const {
-		return m_suspensionDelta;
+		return m_wheelSettings.suspensionDelta;
 	}
 
 	void WheelCollider::SetSuspensionDelta(const Vector3& delta) {
-		if (m_suspensionDelta == delta)
+		if (m_wheelSettings.suspensionDelta == delta)
 			return;
-		m_suspensionDelta = delta;
+		m_wheelSettings.suspensionDelta = delta;
 		ColliderDirty();
 	}
 
@@ -49,7 +49,7 @@ namespace Jimara {
 		const Physics::PhysicsWheelCollider* collider = dynamic_cast<const Physics::PhysicsWheelCollider*>(GetUnderlyingCollider());
 		if (collider == nullptr)
 			return 0.0f;
-		else return collider->SuspensionDrop();
+		else return Math::Dot(Vector3(collider->DiskPose()[3u]), SuspensionDelta()) / Math::SqrMagnitude(SuspensionDelta());
 	}
 
 	Physics::PhysicsMaterial* WheelCollider::Material()const { return m_material; }
@@ -99,23 +99,16 @@ namespace Jimara {
 	Reference<Physics::PhysicsCollider> WheelCollider::GetPhysicsCollider(
 		Physics::PhysicsCollider* old, Physics::PhysicsBody* body, Vector3 scale, Physics::PhysicsCollider::EventListener* listener) {
 		
-		Physics::WheelShape shape = {};
+		Physics::WheelSettings settings = m_wheelSettings;
 		{
-			shape.radius = Radius() * Math::Max(std::abs(scale.y), std::abs(scale.z));
-			shape.width = Width() * std::abs(scale.x);
-		}
-
-		Physics::WheelSuspension suspension = {};
-		{
-			suspension.delta = m_suspensionDelta;
-			suspension.strength = 1.0f;
+			settings.radius = Radius() * Math::Max(std::abs(scale.y), std::abs(scale.z));
+			settings.width = Width() * std::abs(scale.x);
 		}
 
 		Physics::PhysicsWheelCollider* wheel = dynamic_cast<Physics::PhysicsWheelCollider*>(old);
 		if (wheel != nullptr) {
-			wheel->SetShape(shape);
+			wheel->Configure(settings);
 			wheel->SetMaterial(m_material);
-			wheel->SetSuspension(suspension);
 			return wheel;
 		}
 		else {
@@ -124,7 +117,7 @@ namespace Jimara {
 				Context()->Log()->Warning("MeshCollider::GetPhysicsCollider - Wheel colliders can only be attached to dynamic bodies!");
 				return nullptr;
 			}
-			else return dynamicBody->AddWheelCollider(shape, m_material, suspension, {}, listener, true);
+			else return dynamicBody->AddWheelCollider(settings, m_material, listener, true);
 		}
 	}
 }
