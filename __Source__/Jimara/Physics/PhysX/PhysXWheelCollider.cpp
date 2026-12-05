@@ -326,7 +326,7 @@ namespace Jimara {
 							wheel.mDampingRate = settings.dampingRate;
 							wheel.mMaxBrakeTorque = settings.maxBreakForce;
 							wheel.mMaxHandBrakeTorque = settings.maxBreakForce; // __TODO__??;
-							wheel.mMaxSteer = settings.maxSteeringAngle;
+							wheel.mMaxSteer = Math::Radians(settings.maxSteeringAngle);
 							wheel.mToeAngle = 0.0f; // __TODO__???
 						}
 
