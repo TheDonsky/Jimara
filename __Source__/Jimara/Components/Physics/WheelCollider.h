@@ -38,14 +38,77 @@ namespace Jimara {
 		/// <param name="value"> Width of the wheel </param>
 		void SetWidth(float value);
 
+		/// <summary> Wheel mass </summary>
+		float Mass()const;
+
+		/// <summary>
+		/// Sets wheel mass
+		/// </summary>
+		/// <param name="value"> Mass of the wheel </param>
+		void SetMass(float value);
+
 		/// <summary> Wheel suspension delta (local direction times amount) </summary>
-		Vector3 SuspensionDelta()const;
+		const Vector3& SuspensionDelta()const;
 
 		/// <summary>
 		/// Sets wheel suspension delta.
 		/// </summary>
 		/// <param name="delta"> Local direction times amount </param>
 		void SetSuspensionDelta(const Vector3& delta);
+
+		/// <summary> Spring strength </summary>
+		float SuspensionStrength()const;
+
+		/// <summary>
+		/// Sets spring strength
+		/// </summary>
+		/// <param name="strength"> Spring strength </param>
+		void SetSuspensionStrength(float strength);
+
+		/// <summary> Maximal droop percentile for the suspension (ei max offset will be (1 + droop) * suspensionDelta) </summary>
+		float MaxSuspensionDroop()const;
+
+		/// <summary>
+		/// Sets suspension droop limit
+		/// </summary>
+		/// <param name="droop"> Maximal droop percentile for the suspension (ei max offset will be (1 + droop) * suspensionDelta)</param>
+		void SetMaxSuspensionDroop(float droop);
+
+		/// <summary> Max wheel torque </summary>
+		float MaxTorque()const;
+
+		/// <summary>
+		/// Sets maximal wheel torque
+		/// </summary>
+		/// <param name="torque"> Max wheel torque </param>
+		void SetMaxTorque(float torque);
+
+		/// <summary> Damping rate, applied to the wheel </summary>
+		float DampingRate()const;
+
+		/// <summary>
+		/// Sets wheel damping rate
+		/// </summary>
+		/// <param name="rate"> Damping rate, applied to the wheel </param>
+		void SetDampingRate(float rate);
+
+		/// <summary> Maximal breaking force that can be applied to the wheel </summary>
+		float MaxBreakForce()const;
+
+		/// <summary>
+		/// Sets maximal breaking force
+		/// </summary>
+		/// <param name="force"> Maximal breaking force that can be applied to the wheel </param>
+		void SetMaxBreakForce(float force);
+
+		/// <summary> Upper limit on the steering angle </summary>
+		float MaxSteeringAngle()const;
+
+		/// <summary>
+		/// Sets maximal steering angle
+		/// </summary>
+		/// <param name="angle"> Upper limit on the steering angle </param>
+		void SetMaxSteeringAngle(float angle);
 
 		/// <summary> Current amount of suspension drop. </summary>
 		float SuspensionDrop()const;

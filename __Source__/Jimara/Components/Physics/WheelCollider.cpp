@@ -12,38 +12,27 @@ namespace Jimara {
 		report(factory);
 	}
 
-	float WheelCollider::Radius()const { 
-		return m_wheelSettings.radius; 
+#define JIMARA_WHEEL_COLLIDER_EXPOSE_PROPERTY(getter, setter, name, type) \
+	type WheelCollider:: getter ()const { \
+		return m_wheelSettings. name; \
+	} \
+	void WheelCollider:: setter (type value) { \
+		if (m_wheelSettings. name == value) \
+			return; \
+		m_wheelSettings. name = value; \
+		ColliderDirty(); \
 	}
-
-	void WheelCollider::SetRadius(float value) {
-		if (m_wheelSettings.radius == value)
-			return;
-		m_wheelSettings.radius = value;
-		ColliderDirty();
-	}
-
-	float WheelCollider::Width()const { 
-		return m_wheelSettings.width;
-	}
-
-	void WheelCollider::SetWidth(float value) {
-		if (m_wheelSettings.width == value)
-			return;
-		m_wheelSettings.width = value;
-		ColliderDirty();
-	}
-
-	Vector3 WheelCollider::SuspensionDelta()const {
-		return m_wheelSettings.suspensionDelta;
-	}
-
-	void WheelCollider::SetSuspensionDelta(const Vector3& delta) {
-		if (m_wheelSettings.suspensionDelta == delta)
-			return;
-		m_wheelSettings.suspensionDelta = delta;
-		ColliderDirty();
-	}
+	JIMARA_WHEEL_COLLIDER_EXPOSE_PROPERTY(Radius, SetRadius, radius, float);
+	JIMARA_WHEEL_COLLIDER_EXPOSE_PROPERTY(Width, SetWidth, width, float);
+	JIMARA_WHEEL_COLLIDER_EXPOSE_PROPERTY(Mass, SetMass, mass, float);
+	JIMARA_WHEEL_COLLIDER_EXPOSE_PROPERTY(SuspensionDelta, SetSuspensionDelta, suspensionDelta, const Vector3&);
+	JIMARA_WHEEL_COLLIDER_EXPOSE_PROPERTY(SuspensionStrength, SetSuspensionStrength, suspensionStrength, float);
+	JIMARA_WHEEL_COLLIDER_EXPOSE_PROPERTY(MaxSuspensionDroop, SetMaxSuspensionDroop, maxSuspensionDroop, float);
+	JIMARA_WHEEL_COLLIDER_EXPOSE_PROPERTY(MaxTorque, SetMaxTorque, maxTorque, float);
+	JIMARA_WHEEL_COLLIDER_EXPOSE_PROPERTY(DampingRate, SetDampingRate, dampingRate, float);
+	JIMARA_WHEEL_COLLIDER_EXPOSE_PROPERTY(MaxBreakForce, SetMaxBreakForce, maxBreakForce, float);
+	JIMARA_WHEEL_COLLIDER_EXPOSE_PROPERTY(MaxSteeringAngle, SetMaxSteeringAngle, maxSteeringAngle, float);
+#undef JIMARA_WHEEL_COLLIDER_EXPOSE_PROPERTY
 
 	float WheelCollider::SuspensionDrop()const {
 		const Physics::PhysicsWheelCollider* collider = dynamic_cast<const Physics::PhysicsWheelCollider*>(GetUnderlyingCollider());
@@ -65,7 +54,21 @@ namespace Jimara {
 		JIMARA_SERIALIZE_FIELDS(this, recordElement) {
 			JIMARA_SERIALIZE_FIELD_GET_SET(Radius, SetRadius, "Radius", "Wheel radius");
 			JIMARA_SERIALIZE_FIELD_GET_SET(Width, SetWidth, "Width", "Wheel width");
-			JIMARA_SERIALIZE_FIELD_GET_SET(SuspensionDelta, SetSuspensionDelta, "Suspension", "Wheel suspension delta (local direction times amount)");
+			
+			JIMARA_SERIALIZE_FIELD_GET_SET(Mass, SetMass, "Mass", "Wheel mass");
+			
+			JIMARA_SERIALIZE_FIELD_GET_SET(SuspensionDelta, SetSuspensionDelta,
+				"Suspension Delta", "Suspension direction, multiplied by distance (in wheel-space)");
+			JIMARA_SERIALIZE_FIELD_GET_SET(SuspensionStrength, SetSuspensionStrength, "Suspension Strength", "Spring Strength");
+			JIMARA_SERIALIZE_FIELD_GET_SET(MaxSuspensionDroop, SetMaxSuspensionDroop,
+				"Max Suspension Droop", "Maximal droop percentile for the suspension (ei max offset will be (1 + droop) * suspensionDelta)");
+			
+			JIMARA_SERIALIZE_FIELD_GET_SET(MaxTorque, SetMaxTorque, "Max Torque", "Max wheel torque");
+			JIMARA_SERIALIZE_FIELD_GET_SET(DampingRate, SetDampingRate, "Damping Rate", "Damping rate, applied to the wheel");
+			
+			JIMARA_SERIALIZE_FIELD_GET_SET(MaxBreakForce, SetMaxBreakForce, "Max Break Force", "Maximal breaking force that can be applied to the wheel");
+			JIMARA_SERIALIZE_FIELD_GET_SET(MaxSteeringAngle, SetMaxSteeringAngle, "Max Steer Angle", "Upper limit on the steering angle");
+			
 			JIMARA_SERIALIZE_FIELD_GET_SET(Material, SetMaterial, "Material", "Physics material");
 		};
 	}
