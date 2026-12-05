@@ -23,12 +23,16 @@ namespace Jimara {
 			/// <summary> Maximal droop percentile for the suspension (ei max offset will be (1 + droop) * suspensionDelta) </summary>
 			float maxSuspensionDroop = 0.1f;
 
+			/// <summary> Max wheel torque </summary>
 			float maxTorque = 0.0f;
 
+			/// <summary> Damping rate, applied to the wheel </summary>
 			float dampingRate = 0.25f;
 
+			/// <summary> Maximal breaking force that can be applied to the wheel </summary>
 			float maxBreakForce = 0.0f;
 
+			/// <summary> Upper limit on the steering angle </summary>
 			float maxSteeringAngle = 0.0f;
 
 			inline bool operator==(const WheelSettings& other)const;
