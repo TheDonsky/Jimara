@@ -47,12 +47,23 @@ namespace Jimara {
 #pragma region Vehicle Context
 				struct VehicleContext : public virtual ObjectCache<Reference<PhysXInstance>>::StoredObject {
 					const Reference<PhysXConvexCollisionMesh> shape;
+					const Reference<PhysXMaterial> defaultMaterial;
+					physx::PxVehicleDrivableSurfaceToTireFrictionPairs* const  frictionPairs = nullptr;
 
-					inline VehicleContext(PhysXConvexCollisionMesh* collisionShape)
-						: shape(collisionShape) {
-						assert(collisionShape != nullptr);
+					inline VehicleContext(
+						PhysXConvexCollisionMesh* collisionShape, 
+						PhysXMaterial* defaultMat,
+						physx::PxVehicleDrivableSurfaceToTireFrictionPairs* pairs)
+						: shape(collisionShape)
+						, defaultMaterial(defaultMat)
+						, frictionPairs(pairs) {
+						assert(shape != nullptr);
+						assert(defaultMaterial != nullptr);
+						assert(frictionPairs != nullptr);
 					}
 					inline virtual ~VehicleContext() {
+						if (frictionPairs != nullptr)
+							frictionPairs->release();
 						RemoveVehicleAPIReference();
 					}
 
@@ -77,10 +88,26 @@ namespace Jimara {
 									if (shape == nullptr)
 										return fail("Could not create a valid PhysXConvexCollisionMesh for the wheel shapes! [File: ", __FILE__, "; Line: ", __LINE__, "]");
 
-									if (!AddVehicleAPIReference(physx->operator physx::PxPhysics * ()))
+									const Reference<PhysXMaterial> defaultMaterial = PhysXMaterial::Default(physx);
+									if (defaultMaterial == nullptr)
+										return fail("Could not get the default material! [File: ", __FILE__, "; Line: ", __LINE__, "]");
+
+									if (!AddVehicleAPIReference(physx->operator ::physx::PxPhysics * ()))
 										return fail("Failed to make sure VehicleAPI is initialized! [File: ", __FILE__, "; Line: ", __LINE__, "]");
 
-									return Object::Instantiate<VehicleContext>(shape);
+									::physx::PxVehicleDrivableSurfaceToTireFrictionPairs* pairs = ::physx::PxVehicleDrivableSurfaceToTireFrictionPairs::allocate(1u, 1u);
+									if (pairs == nullptr) {
+										RemoveVehicleAPIReference();
+										return fail("Failed to allocate PxVehicleDrivableSurfaceToTireFrictionPairs! [File: ", __FILE__, "; Line: ", __LINE__, "]");
+									}
+									{
+										const physx::PxMaterial* material = *defaultMaterial;
+										physx::PxVehicleDrivableSurfaceType driveableSurface;
+										driveableSurface.mType = 0u;
+										pairs->setup(1u, 1u, &material, &driveableSurface);
+									}
+
+									return Object::Instantiate<VehicleContext>(shape, defaultMaterial, pairs);
 									});
 							}
 						};
@@ -105,22 +132,30 @@ namespace Jimara {
 				struct Car;
 
 				struct SymData : public virtual Object {
+					// Sweeps:
 					std::vector<physx::PxSweepQueryResult> sweepResults;
 					std::vector<physx::PxSweepHit> sweepHits;
-					std::vector<int> collisionShapeIndices = {};
 					physx::PxBatchQuery* sweepQuery = nullptr;
+					
+					// Collision:
+					std::vector<int> collisionShapeIndices = {};
+
+					// Wheels and drive:
+					uint32_t wheelLimit = {};
 					physx::PxVehicleWheelsSimData* wheelSymData = nullptr;
+					physx::PxVehicleNoDrive* vehDrive = nullptr;
+
+					// Wheel query results:
+					std::vector<physx::PxWheelQueryResult> wheelQueryResults;
 
 					inline virtual ~SymData() {
+						if (vehDrive != nullptr)
+							vehDrive->free();
 						if (wheelSymData != nullptr)
 							wheelSymData->free();
 						if (sweepQuery != nullptr)
 							sweepQuery->release();
 					}
-					
-					virtual size_t WheelLimit()const = 0;
-					virtual physx::PxVehicleDriveSimData* DriveSymData() = 0;
-					virtual void Update(Car* car) = 0;
 				};
 
 				struct Car : public virtual ObjectCache<Reference<PhysXDynamicBody>>::StoredObject {
@@ -158,72 +193,44 @@ namespace Jimara {
 					}
 				};
 
-
-				static const constexpr uint32_t MIN_WHEEL_COUNT = 4u;
 				
-				// We allow for arbitrary wheel arrangements, so it's probably a good idea to keep sym data to N-wheels for now.
-				struct SymDataNW : public virtual SymData {
-					uint32_t wheelLimit = {};
-					physx::PxVehicleDriveSimDataNW symData = {};
-					physx::PxVehicleDriveNW* vehDrive = nullptr;
+				inline static Reference<SymData> AllocateSymData(uint32_t wheelLimit, PhysXScene* scene) {
+					Reference<SymData> data = Object::Instantiate<SymData>();
+					assert(data != nullptr);
 
-					inline virtual ~SymDataNW() {
-						if (vehDrive != nullptr)
-							vehDrive->free();
+					auto fail = [&](const auto&... message) {
+						scene->APIInstance()->Log()->Error("PhysXWheelCollider::Helpers::SymData4W::Allocate - ", message...);
+						return nullptr;
+					};
+
+					// Sweeps:
+					{
+						data->sweepResults.resize(wheelLimit);
+						data->sweepHits.resize(wheelLimit);
+						physx::PxBatchQueryDesc desc(0u, wheelLimit, 0u);
+						desc.queryMemory.userSweepResultBuffer = data->sweepResults.data();
+						desc.queryMemory.userSweepTouchBuffer = data->sweepHits.data();
+						desc.queryMemory.sweepTouchBufferSize = wheelLimit;
+						data->sweepQuery = (*scene)->createBatchQuery(desc);
+						if (data->sweepQuery == nullptr)
+							return fail("Failed to allocate batch query! [File: ", __FILE__, "; Line: ", __LINE__, "]");
 					}
-					
-					virtual size_t WheelLimit()const override {
-						return wheelLimit;
+
+					// Sym data:
+					{
+						data->wheelSymData = physx::PxVehicleWheelsSimData::allocate(wheelLimit);
+						if (data->wheelSymData == nullptr)
+							return fail("Failed to allocate wheel sym data! [File: ", __FILE__, "; Line: ", __LINE__, "]");
+						data->wheelLimit = wheelLimit;
 					}
 
-					virtual physx::PxVehicleDriveSimData* DriveSymData() override {
-						return &symData;
-					}
-					
-					virtual void Update(Car* car) override {
-
+					// Wheel query results:
+					{
+						data->wheelQueryResults.resize(wheelLimit);
 					}
 
-					inline static Reference<SymDataNW> Allocate(uint32_t wheelLimit, PhysXScene* scene) {
-						Reference<SymDataNW> data = Object::Instantiate<SymDataNW>();
-						assert(data != nullptr);
-
-						auto fail = [&](const auto&... message) {
-							scene->APIInstance()->Log()->Error("PhysXWheelCollider::Helpers::SymData4W::Allocate - ", message...);
-							return nullptr;
-						};
-
-						// Sweeps:
-						{
-							data->sweepResults.resize(wheelLimit);
-							data->sweepHits.resize(wheelLimit);
-							physx::PxBatchQueryDesc desc(0u, wheelLimit, 0u);
-							desc.queryMemory.userSweepResultBuffer = data->sweepResults.data();
-							desc.queryMemory.userSweepTouchBuffer = data->sweepHits.data();
-							desc.queryMemory.sweepTouchBufferSize = wheelLimit;
-							data->sweepQuery = (*scene)->createBatchQuery(desc);
-							if (data->sweepQuery == nullptr)
-								return fail("Failed to allocate batch query! [File: ", __FILE__, "; Line: ", __LINE__, "]");
-						}
-
-						// Sym data:
-						{
-							data->wheelSymData = physx::PxVehicleWheelsSimData::allocate(wheelLimit);
-							if (data->wheelSymData == nullptr)
-								return fail("Failed to allocate wheel sym data! [File: ", __FILE__, "; Line: ", __LINE__, "]");
-							data->wheelLimit = wheelLimit;
-						}
-
-						// Drive:
-						{
-							data->vehDrive = physx::PxVehicleDriveNW::allocate(wheelLimit);
-							if (data->vehDrive == nullptr)
-								return fail("Failed to allocate vehicle darive! [File: ", __FILE__, "; Line: ", __LINE__, "]");
-						}
-
-						return data;
-					}
-				};
+					return data;
+				}
 
 				static bool RefreshSymData(Car* car) {
 					assert(car != nullptr);
@@ -239,7 +246,7 @@ namespace Jimara {
 					// For the sake of simplicity, we will always recreate sym data if wheel count changes:
 					uint32_t wheelLimit = (uint32_t)car->wheels.Size();
 					wheelLimit = Math::Min(wheelLimit, uint32_t(PX_MAX_NB_WHEELS));
-					if (car->symData != nullptr && car->symData->WheelLimit() == wheelLimit) {
+					if (car->symData != nullptr && car->symData->wheelLimit == wheelLimit) {
 						return true;
 					}
 
@@ -251,7 +258,7 @@ namespace Jimara {
 							"Only a subset of the wheels will be active. [File: ", __FILE__, "; Line: ", __LINE__, "]");
 					
 					// Create sym-data:
-					car->symData = SymDataNW::Allocate(wheelLimit, car->Body()->Scene());
+					car->symData = AllocateSymData(wheelLimit, car->Body()->Scene());
 					car->flags |= FLAG_DIRTY;
 					return car->symData != nullptr;
 				}
@@ -262,12 +269,15 @@ namespace Jimara {
 						return;
 
 					// Reset if collisionShapeIndices does not have an entry for each wheel:
-					const size_t activeWheelCount = Math::Min(car->wheels.Size(), size_t(car->symData->WheelLimit()));
+					const size_t activeWheelCount = Math::Min(car->wheels.Size(), size_t(car->symData->wheelLimit));
 					if (car->symData->collisionShapeIndices.size() != (activeWheelCount * 2u)) {
 						car->symData->collisionShapeIndices.resize(activeWheelCount * 2u);
 						for (size_t i = 0u; i < activeWheelCount; i++)
 							car->symData->collisionShapeIndices[i] = -1;
 						car->flags |= FLAG_DIRTY;
+
+						car->Body()->Scene()->APIInstance()->Log()
+							->Debug("PhysXWheelCollider::Helpers::UpdateCollisionShapeIndices - Collision Shape count dirty!");
 					}
 
 					// Save old indices and mark new ones as 'not found':
@@ -295,6 +305,10 @@ namespace Jimara {
 					for (size_t i = 0u; i < activeWheelCount; i++)
 						if (car->symData->collisionShapeIndices[i + activeWheelCount] != car->symData->collisionShapeIndices[i]) {
 							car->flags |= FLAG_DIRTY;
+
+							car->Body()->Scene()->APIInstance()->Log()
+								->Debug("PhysXWheelCollider::Helpers::UpdateCollisionShapeIndices - Collision Shape indices dirty!");
+
 							break;
 						}
 				}
@@ -304,8 +318,8 @@ namespace Jimara {
 					if (car->symData == nullptr)
 						return;
 					assert(car->wheels.Size() > 0u);
-					assert(car->symData->WheelLimit() <= car->wheels.Size());
-					const physx::PxU32 wheelCount = static_cast<uint32_t>(car->symData->WheelLimit());
+					assert(car->symData->wheelLimit <= car->wheels.Size());
+					const physx::PxU32 wheelCount = static_cast<uint32_t>(car->symData->wheelLimit);
 					
 					// Wheels and tires:
 					physx::PxVehicleWheelData pxWheels[PX_MAX_NB_WHEELS];
@@ -416,10 +430,25 @@ namespace Jimara {
 						wheelsSimData->setWheelShapeMapping(i, car->symData->collisionShapeIndices[i]);
 						wheelsSimData->enableWheel(i); // Just in case..
 					}
+
+					// Refresh drive:
+					{
+						if (car->symData->vehDrive != nullptr) {
+							car->symData->vehDrive->free();
+							car->symData->vehDrive = nullptr;
+						}
+						car->symData->vehDrive = physx::PxVehicleNoDrive::create(
+							dynamic_cast<PhysXInstance*>(car->Body()->Scene()->APIInstance())->operator->(),
+							car->Body()->operator->(),
+							*wheelsSimData);
+						if (car->symData->vehDrive == nullptr)
+							car->Body()->Scene()->APIInstance()->Log()->Error("PhysXWheelCollider::Helpers::SetupCar - ",
+								"Failed to create PxVehicleNoDrive! [File: ", __FILE__, "; Line: ", __LINE__, "]");
+					}
 				}
 
 
-				static void UpdateCar(Car* car) {
+				static void UpdateCar(Car* car, float deltaTime) {
 					assert(car != nullptr);
 					auto carLock = PhysXScene::WriteLock(car->Body()->Scene());
 					
@@ -446,12 +475,38 @@ namespace Jimara {
 						}
 
 						SetupCar(car);
+
+						assert(car->symData != nullptr);
+						if (car->symData->vehDrive == nullptr)
+							return;
+						car->symData->vehDrive->setToRestState();
 						
 						// __TODO__: Reset car, probably..
 						car->flags &= ~FLAG_DIRTY;
 					}
 
-					// __TODO__: Simulate car.
+
+					assert(car->symData != nullptr);
+					assert(car->symData->vehDrive != nullptr);
+					
+
+					// Sweeps and updates:
+					physx::PxVehicleWheels* wheels = car->symData->vehDrive;
+					physx::PxVehicleSuspensionSweeps(car->symData->sweepQuery, 1u, &wheels,
+						static_cast<uint32_t>(car->symData->sweepResults.size()), car->symData->sweepResults.data(), static_cast<physx::PxU16>(1u));
+					physx::PxVehicleWheelQueryResult wheelQueryResult;
+					{
+						wheelQueryResult.wheelQueryResults = car->symData->wheelQueryResults.data();
+						wheelQueryResult.nbWheelQueryResults = static_cast<uint32_t>(car->symData->wheelQueryResults.size());
+					}
+					physx::PxVehicleUpdates(deltaTime,
+						Translate(car->Body()->Scene()->Gravity()),
+						*car->vehicleContext->frictionPairs,
+						1u, &wheels,
+						&wheelQueryResult);
+
+
+					// __TODO__: Pose wheels?
 				}
 
 
@@ -578,7 +633,8 @@ namespace Jimara {
 
 				// Material:
 				Reference<PhysXMaterial> apiMaterial = dynamic_cast<PhysXMaterial*>(material);
-				if (apiMaterial == nullptr) apiMaterial = PhysXMaterial::Default(dynamic_cast<PhysXInstance*>(body->Scene()->APIInstance()));
+				if (apiMaterial == nullptr)
+					apiMaterial = car->vehicleContext->defaultMaterial;
 				if (apiMaterial == nullptr)
 					return fail("Failed to resolve the material! [File: ", __FILE__, "; Line: ", __LINE__, "]");
 
@@ -623,6 +679,10 @@ namespace Jimara {
 
 				// Mark dirty:
 				Helpers::GetCar(this)->flags |= Helpers::FLAG_DIRTY;
+
+
+				Helpers::GetCar(this)->Body()->Scene()->APIInstance()->Log()
+					->Debug("PhysXWheelCollider::Configure - Settings dirty!");
 			}
 
 			Matrix4 PhysXWheelCollider::DiskPose()const {
@@ -638,6 +698,9 @@ namespace Jimara {
 					Helpers::ActivateWheel(this);
 				else Helpers::DeactivateWheel(this);
 				SingleMaterialPhysXCollider::SetActive(active);
+
+				Helpers::GetCar(this)->Body()->Scene()->APIInstance()->Log()
+					->Debug("PhysXWheelCollider::SetActive - Active state dirty!");
 			}
 
 			Matrix4 PhysXWheelCollider::GetLocalPose()const {
@@ -654,6 +717,8 @@ namespace Jimara {
 				pose = transform;
 				SingleMaterialPhysXCollider::SetLocalPose(pose);
 				Helpers::GetCar(this)->flags |= Helpers::FLAG_DIRTY;
+				Helpers::GetCar(this)->Body()->Scene()->APIInstance()->Log()
+					->Debug("PhysXWheelCollider::SetLocalPose - Position dirty!");
 			}
 		}
 	}
