@@ -28,11 +28,41 @@ namespace Jimara {
 	JIMARA_WHEEL_COLLIDER_EXPOSE_PROPERTY(SuspensionDelta, SetSuspensionDelta, suspensionDelta, const Vector3&);
 	JIMARA_WHEEL_COLLIDER_EXPOSE_PROPERTY(SuspensionStrength, SetSuspensionStrength, suspensionStrength, float);
 	JIMARA_WHEEL_COLLIDER_EXPOSE_PROPERTY(MaxSuspensionDroop, SetMaxSuspensionDroop, maxSuspensionDroop, float);
-	JIMARA_WHEEL_COLLIDER_EXPOSE_PROPERTY(MaxTorque, SetMaxTorque, maxTorque, float);
 	JIMARA_WHEEL_COLLIDER_EXPOSE_PROPERTY(DampingRate, SetDampingRate, dampingRate, float);
-	JIMARA_WHEEL_COLLIDER_EXPOSE_PROPERTY(MaxBreakForce, SetMaxBreakForce, maxBreakForce, float);
-	JIMARA_WHEEL_COLLIDER_EXPOSE_PROPERTY(MaxSteeringAngle, SetMaxSteeringAngle, maxSteeringAngle, float);
 #undef JIMARA_WHEEL_COLLIDER_EXPOSE_PROPERTY
+
+	float WheelCollider::BrakeTorque()const {
+		return m_brakeTorque;
+	}
+
+	void WheelCollider::SetBrakeTorque(float torque) {
+		m_brakeTorque = torque;
+		Physics::PhysicsWheelCollider* collider = dynamic_cast<Physics::PhysicsWheelCollider*>(GetUnderlyingCollider());
+		if (collider != nullptr)
+			collider->SetBrakeTorque(m_brakeTorque);
+	}
+
+	float WheelCollider::DriveTorque()const {
+		return m_driveTorque;
+	}
+
+	void WheelCollider::SetDriveTorque(float torque) {
+		m_driveTorque = torque;
+		Physics::PhysicsWheelCollider* collider = dynamic_cast<Physics::PhysicsWheelCollider*>(GetUnderlyingCollider());
+		if (collider != nullptr)
+			collider->SetDriveTorque(m_driveTorque);
+	}
+
+	float WheelCollider::SteeringAngle()const {
+		return m_steerAngle;
+	}
+
+	void WheelCollider::SetSteeringAngle(float angle) {
+		m_steerAngle = angle;
+		Physics::PhysicsWheelCollider* collider = dynamic_cast<Physics::PhysicsWheelCollider*>(GetUnderlyingCollider());
+		if (collider != nullptr)
+			collider->SetSteeringAngle(m_steerAngle);
+	}
 
 	float WheelCollider::SuspensionDrop()const {
 		const Physics::PhysicsWheelCollider* collider = dynamic_cast<const Physics::PhysicsWheelCollider*>(GetUnderlyingCollider());
@@ -69,12 +99,12 @@ namespace Jimara {
 			JIMARA_SERIALIZE_FIELD_GET_SET(SuspensionStrength, SetSuspensionStrength, "Suspension Strength", "Spring Strength");
 			JIMARA_SERIALIZE_FIELD_GET_SET(MaxSuspensionDroop, SetMaxSuspensionDroop,
 				"Max Suspension Droop", "Maximal droop percentile for the suspension (ei max offset will be (1 + droop) * suspensionDelta)");
-			
-			JIMARA_SERIALIZE_FIELD_GET_SET(MaxTorque, SetMaxTorque, "Max Torque", "Max wheel torque");
 			JIMARA_SERIALIZE_FIELD_GET_SET(DampingRate, SetDampingRate, "Damping Rate", "Damping rate, applied to the wheel");
 			
-			JIMARA_SERIALIZE_FIELD_GET_SET(MaxBreakForce, SetMaxBreakForce, "Max Break Force", "Maximal breaking force that can be applied to the wheel");
-			JIMARA_SERIALIZE_FIELD_GET_SET(MaxSteeringAngle, SetMaxSteeringAngle, "Max Steer Angle", "Upper limit on the steering angle");
+			JIMARA_SERIALIZE_FIELD_GET_SET(BrakeTorque, SetBrakeTorque, "Brake Torque", "Brake torque, applied to the wheel");
+			JIMARA_SERIALIZE_FIELD_GET_SET(DriveTorque, SetDriveTorque, "Drive Torque", 
+				"Drive torque, applied to the wheel (negative values attempt to move the wheel backwards)");
+			JIMARA_SERIALIZE_FIELD_GET_SET(SteeringAngle, SetSteeringAngle, "Steering Angle", "Steering angle of the wheel");
 			
 			JIMARA_SERIALIZE_FIELD_GET_SET(Material, SetMaterial, "Material", "Physics material");
 		};
@@ -115,11 +145,10 @@ namespace Jimara {
 			settings.width = Width() * std::abs(scale.x);
 		}
 
-		Physics::PhysicsWheelCollider* wheel = dynamic_cast<Physics::PhysicsWheelCollider*>(old);
+		Reference<Physics::PhysicsWheelCollider> wheel = dynamic_cast<Physics::PhysicsWheelCollider*>(old);
 		if (wheel != nullptr) {
 			wheel->Configure(settings);
 			wheel->SetMaterial(m_material);
-			return wheel;
 		}
 		else {
 			Physics::DynamicBody* dynamicBody = dynamic_cast<Physics::DynamicBody*>(body);
@@ -127,7 +156,16 @@ namespace Jimara {
 				Context()->Log()->Warning("MeshCollider::GetPhysicsCollider - Wheel colliders can only be attached to dynamic bodies!");
 				return nullptr;
 			}
-			else return dynamicBody->AddWheelCollider(settings, m_material, listener, true);
+			wheel = dynamicBody->AddWheelCollider(settings, m_material, listener, true);
+			if (wheel == nullptr) {
+				Context()->Log()->Error("MeshCollider::GetPhysicsCollider - Wheel Collider could not be created! [File: ", __FILE__, "; Line: ", __LINE__, "]");
+				return nullptr;
+			}
 		}
+
+		wheel->SetBrakeTorque(m_brakeTorque);
+		wheel->SetDriveTorque(m_driveTorque);
+		wheel->SetSteeringAngle(m_steerAngle);
+		return wheel;
 	}
 }

@@ -74,15 +74,6 @@ namespace Jimara {
 		/// <param name="droop"> Maximal droop percentile for the suspension (ei max offset will be (1 + droop) * suspensionDelta)</param>
 		void SetMaxSuspensionDroop(float droop);
 
-		/// <summary> Max wheel torque </summary>
-		float MaxTorque()const;
-
-		/// <summary>
-		/// Sets maximal wheel torque
-		/// </summary>
-		/// <param name="torque"> Max wheel torque </param>
-		void SetMaxTorque(float torque);
-
 		/// <summary> Damping rate, applied to the wheel </summary>
 		float DampingRate()const;
 
@@ -92,29 +83,44 @@ namespace Jimara {
 		/// <param name="rate"> Damping rate, applied to the wheel </param>
 		void SetDampingRate(float rate);
 
-		/// <summary> Maximal breaking force that can be applied to the wheel </summary>
-		float MaxBreakForce()const;
+
+
+		/// <summary> Brake torque, applied to the wheel </summary>
+		float BrakeTorque()const;
 
 		/// <summary>
-		/// Sets maximal breaking force
+		/// Sets brake torque
 		/// </summary>
-		/// <param name="force"> Maximal breaking force that can be applied to the wheel </param>
-		void SetMaxBreakForce(float force);
+		/// <param name="torque"> Brakek torque, applied to the wheel </param>
+		void SetBrakeTorque(float torque);
 
-		/// <summary> Upper limit on the steering angle </summary>
-		float MaxSteeringAngle()const;
+		/// <summary> Drive torque, applied to the wheel (negative values attempt to move the wheel backwards) </summary>
+		float DriveTorque()const;
 
 		/// <summary>
-		/// Sets maximal steering angle
+		/// Sets drive torque
 		/// </summary>
-		/// <param name="angle"> Upper limit on the steering angle </param>
-		void SetMaxSteeringAngle(float angle);
+		/// <param name="torque"> Drive torque, applied to the wheel (negative values attempt to move the wheel backwards) </param>
+		void SetDriveTorque(float torque);
+
+		/// <summary> Steering angle of the wheel </summary>
+		float SteeringAngle()const;
+
+		/// <summary>
+		/// Sets wheel steering angle
+		/// </summary>
+		/// <param name="angle"> Steering angle of the wheel </param>
+		void SetSteeringAngle(float angle);
+
+
 
 		/// <summary> Current amount of suspension drop. </summary>
 		float SuspensionDrop()const;
 
 		/// <summary> Current suspended wheel-disk pose, in wheel-space (relative to pose) </summary>
 		Matrix4 DiskPose()const;
+
+
 
 		/// <summary> Physics material, used by the collider (nullptr means the default material) </summary>
 		virtual Physics::PhysicsMaterial* Material()const override;
@@ -124,6 +130,8 @@ namespace Jimara {
 		/// </summary>
 		/// <param name="material"> Material to use </param>
 		virtual void SetMaterial(Physics::PhysicsMaterial* material)override;
+
+
 
 		/// <summary>
 		/// Exposes fields to serialization utilities
@@ -157,6 +165,11 @@ namespace Jimara {
 
 		// Wheel Settings
 		Physics::WheelSettings m_wheelSettings = {};
+
+		// Drive controls:
+		float m_brakeTorque = 0.0f;
+		float m_driveTorque = 0.0f;
+		float m_steerAngle = 0.0f;
 	};
 
 	// Type detail callbacks

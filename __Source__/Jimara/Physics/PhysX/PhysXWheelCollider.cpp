@@ -134,6 +134,9 @@ namespace Jimara {
 					SpinLock poseLock;
 					Matrix4 pose = Math::Identity();
 					Matrix4 diskPose = Math::Identity();
+					std::atomic<float> brakeTorque = 0.0f;
+					std::atomic<float> driveTorque = 0.0f;
+					std::atomic<float> steeringAngle = 0.0f;
 				};
 
 				struct Car;
@@ -403,9 +406,9 @@ namespace Jimara {
 							wheel.mRadius = settings.radius;
 							wheel.mWidth = settings.width;
 							wheel.mDampingRate = settings.dampingRate;
-							wheel.mMaxBrakeTorque = settings.maxBreakForce;
-							wheel.mMaxHandBrakeTorque = settings.maxBreakForce; // __TODO__??;
-							wheel.mMaxSteer = Math::Radians(settings.maxSteeringAngle);
+							wheel.mMaxBrakeTorque = 0.0f; // PxVehicleNoDrive does not need this.
+							wheel.mMaxHandBrakeTorque = 0.0f; // PxVehicleNoDrive does not need this.
+							wheel.mMaxSteer = 0.0f; // PxVehicleNoDrive does not need this.
 							wheel.mToeAngle = 0.0f; // __TODO__???
 						}
 
@@ -534,9 +537,12 @@ namespace Jimara {
 								const Data* wheel = car->wheels[i];
 								stream <<
 									" Wheel " << i << ":" << std::endl <<
-									"   Shape: R=" << wheel->settings.radius << "; W=" << wheel->settings.width << "." << std::endl <<
-									"   Suspension: Delta=" << wheel->settings.suspensionDelta << "; Str=" << wheel->settings.suspensionStrength << "." << std::endl <<
-									"   Limits: MaxTorque=" << wheel->settings.maxTorque << "." << std::endl << std::endl;
+									"   Disk: R=" << wheel->settings.radius << "; W=" << wheel->settings.width << "; M=" << wheel->settings.mass << "." << std::endl <<
+									"   Suspension: " <<
+										"Delta=" << wheel->settings.suspensionDelta << "; " <<
+										"Str=" << wheel->settings.suspensionStrength << "; " <<
+										"Droop=" << wheel->settings.maxSuspensionDroop << "; " <<
+										"DampRate=" << wheel->settings.dampingRate << "." << std::endl << std::endl;
 							}
 							car->Body()->Scene()->APIInstance()->Log()->Debug(stream.str());
 						}
@@ -556,7 +562,13 @@ namespace Jimara {
 					assert(car->symData != nullptr);
 					assert(car->symData->vehDrive != nullptr);
 					
-					// __TODO__: Apply torque, break and rotation?
+					// Update drive parameters:
+					for (uint32_t i = 0u; i < car->wheels.Size(); i++) {
+						Data* data = car->wheels[i];
+						car->symData->vehDrive->setBrakeTorque(i, data->brakeTorque);
+						car->symData->vehDrive->setDriveTorque(i, data->driveTorque);
+						car->symData->vehDrive->setSteerAngle(i, Math::Radians(data->steeringAngle));
+					}
 
 					// Query:
 					physx::PxVehicleWheels* wheels = car->symData->vehDrive;
@@ -568,6 +580,7 @@ namespace Jimara {
 						static_cast<uint32_t>(car->symData->queryResults.size()), car->symData->queryResults.data());
 #endif
 					// __TODO__: Wake up the actor if query result changes while it's sleeping?
+
 
 					// Update:
 					physx::PxVehicleWheelQueryResult wheelQueryResult;
@@ -706,11 +719,6 @@ namespace Jimara {
 					return fail("Failed to obtain the car for given dynamic body! [File: ", __FILE__, "; Line: ", __LINE__, "]");
 				assert(car->ObjectCacheKey() == body);
 
-				// Warn about the implementation being incomplete..
-				body->Scene()->APIInstance()->Log()->Warning("PhysXWheelCollider::Create - ",
-					"Wheel colliders are not yet fully implemented and are not ready to be used in real projects just yet! ",
-					"[File: ", __FILE__, "; Line: ", __LINE__, "]");
-
 				// Create data:
 				const Reference<Helpers::Data> data = Object::Instantiate<Helpers::Data>();
 				data->settings = settings;
@@ -771,6 +779,30 @@ namespace Jimara {
 #endif
 			}
 
+			float PhysXWheelCollider::BrakeTorque()const {
+				return Helpers::GetData(this)->brakeTorque;
+			}
+
+			void PhysXWheelCollider::SetBrakeTorque(float torque) {
+				Helpers::GetData(this)->brakeTorque = torque;
+			}
+
+			float PhysXWheelCollider::DriveTorque()const {
+				return Helpers::GetData(this)->driveTorque;
+			}
+
+			void PhysXWheelCollider::SetDriveTorque(float torque) {
+				Helpers::GetData(this)->driveTorque = torque;
+			}
+
+			float PhysXWheelCollider::SteeringAngle()const {
+				return Helpers::GetData(this)->steeringAngle;
+			}
+
+			void PhysXWheelCollider::SetSteeringAngle(float angle) {
+				Helpers::GetData(this)->steeringAngle = angle;
+			}
+
 			Matrix4 PhysXWheelCollider::DiskPose()const {
 				auto* data = Helpers::GetData(this);
 				Matrix4 res = {};
@@ -817,7 +849,7 @@ namespace Jimara {
 				{
 					std::unique_lock<decltype(data->poseLock)> diskLock(data->poseLock);
 					pose = transform;
-					data->diskPose = transform;
+					data->diskPose = Math::Identity();
 				}
 				SingleMaterialPhysXCollider::SetLocalPose(pose);
 				Helpers::GetCar(this)->flags |= Helpers::FLAG_DIRTY;

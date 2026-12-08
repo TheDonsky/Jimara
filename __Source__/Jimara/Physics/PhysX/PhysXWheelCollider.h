@@ -38,6 +38,33 @@ namespace Jimara {
 				/// <param name="shape"> WheelSettings </param>
 				virtual void Configure(const WheelSettings& settings) override;
 
+				/// <summary> Brake torque, applied to the wheel </summary>
+				virtual float BrakeTorque()const override;
+
+				/// <summary>
+				/// Sets brake torque
+				/// </summary>
+				/// <param name="torque"> Brake torque, applied to the wheel </param>
+				virtual void SetBrakeTorque(float torque) override;
+
+				/// <summary> Drive torque, applied to the wheel (negative values attempt to move the wheel backwards) </summary>
+				virtual float DriveTorque()const override;
+
+				/// <summary>
+				/// Sets drive torque
+				/// </summary>
+				/// <param name="torque"> Drive torque, applied to the wheel (negative values attempt to move the wheel backwards) </param>
+				virtual void SetDriveTorque(float torque) override;
+
+				/// <summary> Steering angle of the wheel </summary>
+				virtual float SteeringAngle()const override;
+
+				/// <summary>
+				/// Sets wheel steering angle
+				/// </summary>
+				/// <param name="angle"> Steering angle of the wheel </param>
+				virtual void SetSteeringAngle(float angle) override;
+
 				/// <summary> Current suspended wheel-disk pose, in wheel-space (relative to pose) </summary>
 				virtual Matrix4 DiskPose()const override;
 

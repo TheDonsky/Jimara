@@ -23,17 +23,8 @@ namespace Jimara {
 			/// <summary> Maximal droop percentile for the suspension (ei max offset will be (1 + droop) * suspensionDelta) </summary>
 			float maxSuspensionDroop = 0.1f;
 
-			/// <summary> Max wheel torque </summary>
-			float maxTorque = 0.0f;
-
 			/// <summary> Damping rate, applied to the wheel </summary>
 			float dampingRate = 0.25f;
-
-			/// <summary> Maximal breaking force that can be applied to the wheel </summary>
-			float maxBreakForce = 0.0f;
-
-			/// <summary> Upper limit on the steering angle </summary>
-			float maxSteeringAngle = 0.0f;
 
 			/// <summary>
 			/// Compares wheel properties
@@ -65,6 +56,33 @@ namespace Jimara {
 			/// <param name="shape"> WheelSettings </param>
 			virtual void Configure(const WheelSettings& shape) = 0;
 
+			/// <summary> Brake torque, applied to the wheel </summary>
+			virtual float BrakeTorque()const = 0;
+
+			/// <summary>
+			/// Sets brake torque
+			/// </summary>
+			/// <param name="torque"> Brake torque, applied to the wheel </param>
+			virtual void SetBrakeTorque(float torque) = 0;
+
+			/// <summary> Drive torque, applied to the wheel (negative values attempt to move the wheel backwards) </summary>
+			virtual float DriveTorque()const = 0;
+
+			/// <summary>
+			/// Sets drive torque
+			/// </summary>
+			/// <param name="torque"> Drive torque, applied to the wheel (negative values attempt to move the wheel backwards) </param>
+			virtual void SetDriveTorque(float torque) = 0;
+
+			/// <summary> Steering angle of the wheel </summary>
+			virtual float SteeringAngle()const = 0;
+
+			/// <summary>
+			/// Sets wheel steering angle
+			/// </summary>
+			/// <param name="angle"> Steering angle of the wheel </param>
+			virtual void SetSteeringAngle(float angle) = 0;
+
 			/// <summary> Current suspended wheel-disk pose, in wheel-space (relative to pose) </summary>
 			virtual Matrix4 DiskPose()const = 0;
 		};
@@ -83,10 +101,7 @@ namespace Jimara {
 				suspensionDelta == other.suspensionDelta &&
 				suspensionStrength == other.suspensionStrength &&
 				maxSuspensionDroop == other.maxSuspensionDroop &&
-				maxTorque == other.maxTorque &&
-				dampingRate == other.dampingRate &&
-				maxBreakForce == other.maxBreakForce &&
-				maxSteeringAngle == other.maxSteeringAngle;
+				dampingRate == other.dampingRate;
 		}
 	}
 }
