@@ -127,6 +127,7 @@ namespace Jimara {
 
 
 				inline static const constexpr uint32_t FLAG_DIRTY = 1 << 0u;
+				inline static const constexpr uint32_t FLAG_WAKE_UP_NEEDED = 1 << 1u;
 
 				struct Data : public virtual Object {
 					WheelSettings settings = {};
@@ -561,6 +562,14 @@ namespace Jimara {
 
 					assert(car->symData != nullptr);
 					assert(car->symData->vehDrive != nullptr);
+
+
+					// Wake up if needed:
+					if ((car->flags & FLAG_WAKE_UP_NEEDED) != 0u) {
+						car->Body()->operator->()->wakeUp();
+						car->flags &= ~FLAG_WAKE_UP_NEEDED;
+					}
+
 					
 					// Update drive parameters:
 					for (uint32_t i = 0u; i < car->wheels.Size(); i++) {
@@ -784,7 +793,10 @@ namespace Jimara {
 			}
 
 			void PhysXWheelCollider::SetBrakeTorque(float torque) {
-				Helpers::GetData(this)->brakeTorque = torque;
+				if (Helpers::GetData(this)->brakeTorque.exchange(torque) != torque) {
+					auto lock = Helpers::CarLock(this);
+					Helpers::GetCar(this)->flags |= Helpers::FLAG_WAKE_UP_NEEDED;
+				}
 			}
 
 			float PhysXWheelCollider::DriveTorque()const {
@@ -792,7 +804,10 @@ namespace Jimara {
 			}
 
 			void PhysXWheelCollider::SetDriveTorque(float torque) {
-				Helpers::GetData(this)->driveTorque = torque;
+				if (Helpers::GetData(this)->driveTorque.exchange(torque) != torque) {
+					auto lock = Helpers::CarLock(this);
+					Helpers::GetCar(this)->flags |= Helpers::FLAG_WAKE_UP_NEEDED;
+				}
 			}
 
 			float PhysXWheelCollider::SteeringAngle()const {
@@ -800,7 +815,10 @@ namespace Jimara {
 			}
 
 			void PhysXWheelCollider::SetSteeringAngle(float angle) {
-				Helpers::GetData(this)->steeringAngle = angle;
+				if (Helpers::GetData(this)->steeringAngle.exchange(angle) != angle) {
+					auto lock = Helpers::CarLock(this);
+					Helpers::GetCar(this)->flags |= Helpers::FLAG_WAKE_UP_NEEDED;
+				}
 			}
 
 			Matrix4 PhysXWheelCollider::DiskPose()const {
