@@ -62,6 +62,18 @@ namespace Jimara {
 		}
 
 		inline static void UpdatePhysicsState(Collider* self, const ColliderComponentState& state) {
+			auto posDiffers = [&]() {
+				return
+					// Rotation has to match:
+					self->m_lastPose[0u] != state.curPose[0u] ||
+					self->m_lastPose[1u] != state.curPose[1u] ||
+					self->m_lastPose[2u] != state.curPose[2u] ||
+
+					// For rigidbodies, position is effected by scale and there is minor jitter with positions. This should stabilize the error.
+					Math::SqrMagnitude(self->m_lastPose[3u] - state.curPose[3u]) > std::numeric_limits<float>::epsilon() * 8.0f;
+
+			};
+
 			if (self->m_body == nullptr) {
 				if (self->m_rigidbody != nullptr)
 					self->m_body = self->m_rigidbody->GetBody();
@@ -88,9 +100,15 @@ namespace Jimara {
 				}
 			}
 
-			if ((self->m_collider != nullptr) && (self->m_rigidbody != nullptr) && (self->m_dirty || state.curPose != self->m_lastPose))
-				self->m_collider->SetLocalPose(state.curPose);
-			self->m_lastPose = state.curPose;
+			if (self->m_rigidbody != nullptr) {
+				if (posDiffers()) {
+					if (self->m_collider != nullptr)
+						self->m_collider->SetLocalPose(state.curPose);
+					// Just in case there is a tiny drift, we should keep the old value if posDiffers() is false:
+					self->m_lastPose = state.curPose;
+				}
+			}
+			else self->m_lastPose = state.curPose;
 			self->m_dirty = false;
 		}
 
