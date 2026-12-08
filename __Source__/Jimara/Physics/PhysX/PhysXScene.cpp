@@ -388,7 +388,7 @@ namespace Jimara {
 
 
 			void PhysXScene::SimulateAsynch(float deltaTime) {
-				m_onPreSimulate();
+				m_onPreSimulate(deltaTime);
 				WriteLock lock(this);
 				if (m_layerFilterDataDirty) {
 					m_scene->setFilterShaderData(m_layerFilterData, static_cast<physx::PxU32>(JIMARA_PHYSX_LAYER_FILTER_DATA_SIZE));

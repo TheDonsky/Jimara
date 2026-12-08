@@ -202,7 +202,7 @@ namespace Jimara {
 				/// Event, invoked before PhysX simulation starts, when SimulateAsynch() is invoked.
 				/// <para/> At the moment of invocation, the write-lock is not gonna be aquired yet.
 				/// </summary>
-				inline Event<>& OnPreSimulate() { return m_onPreSimulate; }
+				inline Event<float>& OnPreSimulate() { return m_onPreSimulate; }
 
 				/// <summary> Scene read lock </summary>
 				class ReadLock {
@@ -256,7 +256,7 @@ namespace Jimara {
 				std::vector<uint8_t> m_scratchBuffer;
 
 				// Event before simulation
-				EventInstance<> m_onPreSimulate;
+				EventInstance<float> m_onPreSimulate;
 
 				// Simulation events
 				struct SimulationEventCallback : public virtual physx::PxSimulationEventCallback {
