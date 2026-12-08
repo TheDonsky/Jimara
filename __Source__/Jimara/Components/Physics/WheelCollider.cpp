@@ -41,6 +41,13 @@ namespace Jimara {
 		else return Math::Dot(Vector3(collider->DiskPose()[3u]), SuspensionDelta()) / Math::SqrMagnitude(SuspensionDelta());
 	}
 
+	Matrix4 WheelCollider::DiskPose()const {
+		const Physics::PhysicsWheelCollider* collider = dynamic_cast<const Physics::PhysicsWheelCollider*>(GetUnderlyingCollider());
+		if (collider == nullptr)
+			return Math::Identity();
+		else return collider->DiskPose();
+	}
+
 	Physics::PhysicsMaterial* WheelCollider::Material()const { return m_material; }
 
 	void WheelCollider::SetMaterial(Physics::PhysicsMaterial* material) {

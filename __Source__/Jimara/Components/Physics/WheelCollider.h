@@ -113,6 +113,9 @@ namespace Jimara {
 		/// <summary> Current amount of suspension drop. </summary>
 		float SuspensionDrop()const;
 
+		/// <summary> Current suspended wheel-disk pose, in wheel-space (relative to pose) </summary>
+		Matrix4 DiskPose()const;
+
 		/// <summary> Physics material, used by the collider (nullptr means the default material) </summary>
 		virtual Physics::PhysicsMaterial* Material()const override;
 
