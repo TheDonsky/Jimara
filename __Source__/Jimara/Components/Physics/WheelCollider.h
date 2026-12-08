@@ -6,6 +6,7 @@
 namespace Jimara {
 	/// <summary> This will make sure, Component is registered with BuiltInTypeRegistrator </summary>
 	JIMARA_REGISTER_TYPE(Jimara::WheelCollider);
+	JIMARA_REGISTER_TYPE(Jimara::WheelColliderDisk);
 
 	/// <summary>
 	/// Wheel collider component
@@ -172,10 +173,48 @@ namespace Jimara {
 		float m_steerAngle = 0.0f;
 	};
 
+
+
+#pragma warning(disable: 4250)
+	/// <summary>
+	/// A transform, that tries to find wheel collider in parent chain and synch up with it's DiskPose.
+	/// <para/> Visuals can be tweaked by introducing an intermediate transformation, because this component will apply DiskPose directly as it's transformation.
+	/// </summary>
+	class JIMARA_API WheelColliderDisk : public virtual Transform, public virtual Scene::PhysicsContext::PostPhysicsSynchUpdatingComponent {
+	public:
+		/// <summary>
+		/// Constructor
+		/// </summary>
+		/// <param name="parent"> Parent component </param>
+		/// <param name="name"> Component Name </param>
+		WheelColliderDisk(Component* parent, const std::string_view& name = "WheelColliderDisk");
+
+		/// <summary> Virtual destructor </summary>
+		virtual ~WheelColliderDisk();
+		
+		/// <summary>
+		/// Exposes fields to serialization utilities
+		/// </summary>
+		/// <param name="recordElement"> Reports elements with this </param>
+		virtual void GetFields(Callback<Serialization::SerializedObject> recordElement)override;
+
+		/// <summary> Invoked by the environment right after each physics synch point </summary>
+		virtual void PostPhysicsSynch() override;
+	};
+#pragma warning(default: 4250)
+
+
+
 	// Type detail callbacks
 	template<> inline void TypeIdDetails::GetParentTypesOf<WheelCollider>(const Callback<TypeId>& report) {
 		report(TypeId::Of<SingleMaterialCollider>());
 		report(TypeId::Of<BoundedObject>());
 	}
 	template<> JIMARA_API void TypeIdDetails::GetTypeAttributesOf<WheelCollider>(const Callback<const Object*>& report);
+
+	template<> inline void TypeIdDetails::GetParentTypesOf<WheelColliderDisk>(const Callback<TypeId>& report) {
+		report(TypeId::Of<Transform>());
+		report(TypeId::Of<Scene::PhysicsContext::PostPhysicsSynchUpdatingComponent>());
+	}
+	template<> JIMARA_API void TypeIdDetails::GetTypeAttributesOf<WheelColliderDisk>(const Callback<const Object*>& report);
 }

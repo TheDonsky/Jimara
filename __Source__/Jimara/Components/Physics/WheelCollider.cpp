@@ -168,4 +168,33 @@ namespace Jimara {
 		wheel->SetSteeringAngle(m_steerAngle);
 		return wheel;
 	}
+
+
+
+
+
+	template<> void TypeIdDetails::GetTypeAttributesOf<WheelColliderDisk>(const Callback<const Object*>& report) {
+		static const Reference<ComponentFactory> factory = ComponentFactory::Create<WheelColliderDisk>(
+			"Wheel Collider Disk", "Jimara/Physics/WheelColliderDisk", "Wheel collider disk");
+		report(factory);
+	}
+
+	WheelColliderDisk::WheelColliderDisk(Component* parent, const std::string_view& name)
+		: Component(parent, name), Transform(parent, name) {}
+
+	WheelColliderDisk::~WheelColliderDisk() {}
+
+	void WheelColliderDisk::GetFields(Callback<Serialization::SerializedObject> recordElement) {
+		Component::GetFields(recordElement);
+	}
+
+	void WheelColliderDisk::PostPhysicsSynch() {
+		const WheelCollider* wheel = GetComponentInParents<WheelCollider>(false);
+		if (wheel == nullptr)
+			return;
+
+		const Matrix4 targetPose = wheel->DiskPose();
+		SetLocalPosition(targetPose[3u]);
+		SetLocalEulerAngles(Math::EulerAnglesFromMatrix(targetPose));
+	}
 }
