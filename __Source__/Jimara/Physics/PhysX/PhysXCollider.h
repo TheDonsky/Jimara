@@ -100,6 +100,15 @@ namespace Jimara {
 				/// <summary> Extracts layer from physx::PxFilterData </summary>
 				static PX_INLINE Layer GetLayer(const physx::PxFilterData& data) { return static_cast<Layer>(data.word0); }
 
+				/// <summary>
+				/// Gets PhysXCollider pointer, embedded within collider's own PxFilterData
+				/// </summary>
+				/// <param name="data"> physx::PxFilterData </param>
+				/// <returns> Owner collider </returns>
+				static PX_INLINE PhysXCollider* GetCollider(const physx::PxFilterData& data) {
+					return (PhysXCollider*)(static_cast<uint64_t>(data.word1) | (static_cast<uint64_t>(data.word2) << 32u));
+				}
+
 
 			protected:
 				/// <summary>
@@ -122,6 +131,8 @@ namespace Jimara {
 				const PhysXReference<physx::PxShape> m_shape;
 
 				// Filter data (ei layers and flags)
+				// We use word_0 for layer and word_3 for flags;
+				// word_1 and word_2 are storing the PhysXCollider pointer.
 				physx::PxFilterData m_filterData = physx::PxFilterData(0u, 0u, 0u, 0u);
 
 				// User data

@@ -28,6 +28,7 @@ namespace Jimara {
 				else m_filterData.word3 &= ~static_cast<FilterFlags>(FilterFlag::IS_TRIGGER);
 				PhysXScene::WriteLock lock(Body()->Scene());
 				m_shape->setSimulationFilterData(m_filterData);
+				m_shape->setQueryFilterData(m_filterData);
 			}
 
 			PhysicsCollider::Layer PhysXCollider::GetLayer()const {
@@ -38,6 +39,7 @@ namespace Jimara {
 				m_filterData.word0 = layer;
 				PhysXScene::WriteLock lock(Body()->Scene());
 				m_shape->setSimulationFilterData(m_filterData);
+				m_shape->setQueryFilterData(m_filterData);
 			}
 
 			PhysXBody* PhysXCollider::Body()const { return m_body; }
@@ -90,7 +92,14 @@ namespace Jimara {
 				PhysXScene::WriteLock lock(Body()->Scene());
 				m_shape->userData = &m_userData;
 				m_shape->release();
+				{
+					uint64_t selfPtr = (uint64_t)(this);
+					m_filterData.word1 = static_cast<uint32_t>(selfPtr & (~uint32_t(0u)));
+					m_filterData.word2 = static_cast<uint32_t>((selfPtr >> 32u) & (~uint32_t(0u)));
+					assert(GetCollider(m_filterData) == this);
+				}
 				m_shape->setSimulationFilterData(m_filterData);
+				m_shape->setQueryFilterData(m_filterData);
 				SetActive(active);
 			}
 
