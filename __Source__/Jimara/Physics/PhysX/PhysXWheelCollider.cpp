@@ -4,6 +4,11 @@
 #include "../../Data/Geometry/MeshModifiers.h"
 #include "PhysXConvexCollisionMesh.h"
 
+// Just in case we want to see when the vehicle gets reinitialized, we can turn a bunch of debug logs on with this.
+#define JIMARA_PHYSX_WHEEL_COLLIDER_LOG_DIRTY_STATE true
+
+// For some reason, sweeps allow wheels to fall through when compressed, while raycasts are stable:
+#define JIMARA_PHYSX_WHEEL_COLLIDER_USE_SWEEPS false 
 
 namespace Jimara {
 	namespace Physics {
@@ -126,19 +131,27 @@ namespace Jimara {
 				struct Data : public virtual Object {
 					WheelSettings settings = {};
 					PhysXReference<physx::PxShape> collisionShape = {};
+					SpinLock poseLock;
 					Matrix4 pose = Math::Identity();
+					Matrix4 diskPose = Math::Identity();
 				};
 
 				struct Car;
 
 				struct SymData : public virtual Object {
 					// Sweeps:
-					std::vector<physx::PxSweepQueryResult> sweepResults;
-					std::vector<physx::PxSweepHit> sweepHits;
-					physx::PxBatchQuery* sweepQuery = nullptr;
+#if JIMARA_PHYSX_WHEEL_COLLIDER_USE_SWEEPS
+					std::vector<physx::PxSweepQueryResult> queryResults;
+					std::vector<physx::PxSweepHit> queryHits;
+#else
+					std::vector<physx::PxRaycastQueryResult> queryResults;
+					std::vector<physx::PxRaycastHit> queryHits;
+#endif
+					physx::PxBatchQuery* suspensionQuery = nullptr;
 					
-					// Collision:
+					// Collision and mass:
 					std::vector<int> collisionShapeIndices = {};
+					float carMass = 1.0f;
 
 					// Wheels and drive:
 					uint32_t wheelLimit = {};
@@ -153,8 +166,8 @@ namespace Jimara {
 							vehDrive->free();
 						if (wheelSymData != nullptr)
 							wheelSymData->free();
-						if (sweepQuery != nullptr)
-							sweepQuery->release();
+						if (suspensionQuery != nullptr)
+							suspensionQuery->release();
 					}
 				};
 
@@ -194,25 +207,56 @@ namespace Jimara {
 				};
 
 				
-				inline static Reference<SymData> AllocateSymData(uint32_t wheelLimit, PhysXScene* scene) {
+				inline static physx::PxQueryHitType::Enum PreFilterShader(
+					physx::PxFilterData queryFilterData, physx::PxFilterData objectFilterData,
+					const void* constantBlock, physx::PxU32 constantBlockSize,
+					physx::PxHitFlags& hitFlags) {
+					Unused(queryFilterData);
+					Unused(hitFlags);
+
+					PhysXCollider* collider = PhysXCollider::GetCollider(objectFilterData);
+					if (collider == nullptr)
+						return physx::PxQueryHitType::eNONE;
+
+					const Car* car = reinterpret_cast<const Car*>(constantBlock);
+					if (collider->Body() == car->Body())
+						return physx::PxQueryHitType::eNONE;
+
+					return physx::PxQueryHitType::eBLOCK;
+				}
+
+				inline static Reference<SymData> AllocateSymData(uint32_t wheelLimit, Car* car) {
 					Reference<SymData> data = Object::Instantiate<SymData>();
 					assert(data != nullptr);
 
 					auto fail = [&](const auto&... message) {
-						scene->APIInstance()->Log()->Error("PhysXWheelCollider::Helpers::SymData4W::Allocate - ", message...);
+						car->Body()->Scene()->APIInstance()->Log()->Error("PhysXWheelCollider::Helpers::SymData4W::Allocate - ", message...);
 						return nullptr;
 					};
 
 					// Sweeps:
 					{
-						data->sweepResults.resize(wheelLimit);
-						data->sweepHits.resize(wheelLimit);
+						data->queryResults.resize(wheelLimit);
+						data->queryHits.resize(wheelLimit);
+
+#if JIMARA_PHYSX_WHEEL_COLLIDER_USE_SWEEPS
 						physx::PxBatchQueryDesc desc(0u, wheelLimit, 0u);
-						desc.queryMemory.userSweepResultBuffer = data->sweepResults.data();
-						desc.queryMemory.userSweepTouchBuffer = data->sweepHits.data();
+						desc.queryMemory.userSweepResultBuffer = data->queryResults.data();
+						desc.queryMemory.userSweepTouchBuffer = data->queryHits.data();
 						desc.queryMemory.sweepTouchBufferSize = wheelLimit;
-						data->sweepQuery = (*scene)->createBatchQuery(desc);
-						if (data->sweepQuery == nullptr)
+#else
+						physx::PxBatchQueryDesc desc(wheelLimit, 0u, 0u);
+						desc.queryMemory.userRaycastResultBuffer = data->queryResults.data();
+						desc.queryMemory.userRaycastTouchBuffer = data->queryHits.data();
+						desc.queryMemory.raycastTouchBufferSize = wheelLimit;
+#endif
+						
+						desc.filterShaderData = reinterpret_cast<void*>(car);
+						desc.filterShaderDataSize = sizeof(Car);
+						desc.preFilterShader = Helpers::PreFilterShader;
+						
+						data->suspensionQuery = (*car->Body()->Scene())->createBatchQuery(desc);
+						if (data->suspensionQuery == nullptr)
 							return fail("Failed to allocate batch query! [File: ", __FILE__, "; Line: ", __LINE__, "]");
 					}
 
@@ -258,7 +302,7 @@ namespace Jimara {
 							"Only a subset of the wheels will be active. [File: ", __FILE__, "; Line: ", __LINE__, "]");
 					
 					// Create sym-data:
-					car->symData = AllocateSymData(wheelLimit, car->Body()->Scene());
+					car->symData = AllocateSymData(wheelLimit, car);
 					car->flags |= FLAG_DIRTY;
 					return car->symData != nullptr;
 				}
@@ -276,8 +320,10 @@ namespace Jimara {
 							car->symData->collisionShapeIndices[i] = -1;
 						car->flags |= FLAG_DIRTY;
 
+#if JIMARA_PHYSX_WHEEL_COLLIDER_LOG_DIRTY_STATE
 						car->Body()->Scene()->APIInstance()->Log()
 							->Debug("PhysXWheelCollider::Helpers::UpdateCollisionShapeIndices - Collision Shape count dirty!");
+#endif
 					}
 
 					// Save old indices and mark new ones as 'not found':
@@ -306,11 +352,30 @@ namespace Jimara {
 						if (car->symData->collisionShapeIndices[i + activeWheelCount] != car->symData->collisionShapeIndices[i]) {
 							car->flags |= FLAG_DIRTY;
 
+#if JIMARA_PHYSX_WHEEL_COLLIDER_LOG_DIRTY_STATE
 							car->Body()->Scene()->APIInstance()->Log()
 								->Debug("PhysXWheelCollider::Helpers::UpdateCollisionShapeIndices - Collision Shape indices dirty!");
+#endif
 
 							break;
 						}
+				}
+
+				static void UpdateCarMass(Car* car) {
+					assert(car != nullptr);
+					if (car->symData == nullptr)
+						return;
+					assert(car->Body() != nullptr);
+					const float curMass = car->Body()->Mass();
+					if (car->symData->carMass == curMass)
+						return;
+					car->symData->carMass = curMass;
+					car->flags |= FLAG_DIRTY;
+
+#if JIMARA_PHYSX_WHEEL_COLLIDER_LOG_DIRTY_STATE
+					car->Body()->Scene()->APIInstance()->Log()
+						->Debug("PhysXWheelCollider::Helpers::UpdateCarMass - Car mass dirty!");
+#endif
 				}
 
 				static void SetupCar(Car* car) {
@@ -352,7 +417,8 @@ namespace Jimara {
 
 						// Offset
 						{
-							pxWheelCenterOfMassOffsets[i] = Translate(Vector3(wheelData->pose[3u]));
+							const Vector3 suspensionDelta = Vector3(wheelData->pose * Vector4(settings.suspensionDelta, 0.0f));
+							pxWheelCenterOfMassOffsets[i] = Translate(Vector3(wheelData->pose[3u]) + suspensionDelta);
 						}
 					}
 
@@ -360,10 +426,9 @@ namespace Jimara {
 					// Compute the mass supported by each suspension spring:
 					physx::PxF32 suspSprungMasses[PX_MAX_NB_WHEELS];
 					const physx::PxVec3 chassisCMOffset = physx::PxVec3(0.0f, 0.0f, 0.0f);
-					const float carMass = car->Body()->Mass();
 					physx::PxVehicleComputeSprungMasses(
 						wheelCount, pxWheelCenterOfMassOffsets, // Wheels
-						chassisCMOffset, carMass, // Chasis
+						chassisCMOffset, car->symData->carMass, // Chasis
 						1, // Gravity is Y by default. But not sure if this is the right value here.. 
 						suspSprungMasses);
 
@@ -389,8 +454,8 @@ namespace Jimara {
 							suspension.mMaxCompression = suspensionAmount; // ??
 							suspension.mMaxDroop = suspensionAmount * settings.maxSuspensionDroop;
 							suspension.mSpringStrength = settings.suspensionStrength;
-							suspension.mSpringDamperRate = 2.0f * 0.4f * std::sqrt(suspension.mSpringStrength * suspension.mSprungMass); // ?? Don't fully get this one, but fine.
 							suspension.mSprungMass = suspSprungMasses[i];
+							suspension.mSpringDamperRate = 2.0f * 0.4f * std::sqrt(suspension.mSpringStrength * suspension.mSprungMass); // ?? Don't fully get this one, but fine.
 
 							suspension.mCamberAtRest = 0.0f;           // __TODO__??;
 							suspension.mCamberAtMaxDroop = 0.0f;       // __TODO__??;
@@ -405,7 +470,7 @@ namespace Jimara {
 							physx::PxVec3& wheelOffset = wheelCentreCMOffsets[i];
 							wheelOffset = pxWheelCenterOfMassOffsets[i] - chassisCMOffset;
 							
-							suspForceAppCMOffsets[i] = wheelOffset + suspensionDir * suspensionAmount;
+							suspForceAppCMOffsets[i] = wheelOffset;// -(suspensionDir * suspensionAmount);
 							tireForceAppCMOffsets[i] = suspForceAppCMOffsets[i]; // ??
 						}
 					}
@@ -456,9 +521,11 @@ namespace Jimara {
 						return;
 
 					UpdateCollisionShapeIndices(car);
+					UpdateCarMass(car);
 
 					if ((car->flags & FLAG_DIRTY) != 0) {
 
+#if JIMARA_PHYSX_WHEEL_COLLIDER_LOG_DIRTY_STATE
 						// Log car settings:
 						{
 							std::stringstream stream;
@@ -471,8 +538,9 @@ namespace Jimara {
 									"   Suspension: Delta=" << wheel->settings.suspensionDelta << "; Str=" << wheel->settings.suspensionStrength << "." << std::endl <<
 									"   Limits: MaxTorque=" << wheel->settings.maxTorque << "." << std::endl << std::endl;
 							}
-							car->Body()->Scene()->APIInstance()->Log()->Info(stream.str());
+							car->Body()->Scene()->APIInstance()->Log()->Debug(stream.str());
 						}
+#endif
 
 						SetupCar(car);
 
@@ -481,7 +549,6 @@ namespace Jimara {
 							return;
 						car->symData->vehDrive->setToRestState();
 						
-						// __TODO__: Reset car, probably..
 						car->flags &= ~FLAG_DIRTY;
 					}
 
@@ -489,11 +556,20 @@ namespace Jimara {
 					assert(car->symData != nullptr);
 					assert(car->symData->vehDrive != nullptr);
 					
+					// __TODO__: Apply torque, break and rotation?
 
-					// Sweeps and updates:
+					// Query:
 					physx::PxVehicleWheels* wheels = car->symData->vehDrive;
-					physx::PxVehicleSuspensionSweeps(car->symData->sweepQuery, 1u, &wheels,
-						static_cast<uint32_t>(car->symData->sweepResults.size()), car->symData->sweepResults.data(), static_cast<physx::PxU16>(1u));
+#if JIMARA_PHYSX_WHEEL_COLLIDER_USE_SWEEPS
+					physx::PxVehicleSuspensionSweeps(car->symData->suspensionQuery, 1u, &wheels,
+						static_cast<uint32_t>(car->symData->queryResults.size()), car->symData->queryResults.data(), static_cast<physx::PxU16>(1u));
+#else
+					physx::PxVehicleSuspensionRaycasts(car->symData->suspensionQuery, 1u, &wheels,
+						static_cast<uint32_t>(car->symData->queryResults.size()), car->symData->queryResults.data());
+#endif
+					// __TODO__: Wake up the actor if query result changes while it's sleeping?
+
+					// Update:
 					physx::PxVehicleWheelQueryResult wheelQueryResult;
 					{
 						wheelQueryResult.wheelQueryResults = car->symData->wheelQueryResults.data();
@@ -505,8 +581,17 @@ namespace Jimara {
 						1u, &wheels,
 						&wheelQueryResult);
 
-
-					// __TODO__: Pose wheels?
+					// Update disk poses:
+					for (size_t i = 0u; i < car->wheels.Size(); i++) {
+						Data* data = car->wheels[i];
+						const Matrix4 pose = Translate(data->collisionShape->getLocalPose());
+						// data->pose is always changed both under poseLock and carLock, so we do not need mutual exclusion either here or during vehicle setup.
+						const Matrix4 localPose = Math::Inverse(data->pose) * pose;
+						
+						// We can only update suspended disk pose under a lock:
+						std::unique_lock<decltype(data->poseLock)> poseLock(data->poseLock);
+						data->diskPose = localPose;
+					}
 				}
 
 
@@ -680,14 +765,20 @@ namespace Jimara {
 				// Mark dirty:
 				Helpers::GetCar(this)->flags |= Helpers::FLAG_DIRTY;
 
-
+#if JIMARA_PHYSX_WHEEL_COLLIDER_LOG_DIRTY_STATE
 				Helpers::GetCar(this)->Body()->Scene()->APIInstance()->Log()
 					->Debug("PhysXWheelCollider::Configure - Settings dirty!");
+#endif
 			}
 
 			Matrix4 PhysXWheelCollider::DiskPose()const {
-				// __TODO__: Implement this crap!
-				return Math::Identity();
+				auto* data = Helpers::GetData(this);
+				Matrix4 res = {};
+				{
+					std::unique_lock<decltype(data->poseLock)> lock(data->poseLock);
+					res = data->diskPose;
+				}
+				return res;
 			}
 
 			void PhysXWheelCollider::SetActive(bool active) {
@@ -699,26 +790,42 @@ namespace Jimara {
 				else Helpers::DeactivateWheel(this);
 				SingleMaterialPhysXCollider::SetActive(active);
 
+#if JIMARA_PHYSX_WHEEL_COLLIDER_LOG_DIRTY_STATE
 				Helpers::GetCar(this)->Body()->Scene()->APIInstance()->Log()
 					->Debug("PhysXWheelCollider::SetActive - Active state dirty!");
+#endif
 			}
 
 			Matrix4 PhysXWheelCollider::GetLocalPose()const {
-				// Suspension will move the pose, but we should ignore that...
-				return Helpers::GetData(this)->pose;
+				auto* data = Helpers::GetData(this);
+				Matrix4 res = {};
+				{
+					std::unique_lock<decltype(data->poseLock)> diskLock(data->poseLock);
+					res = data->pose;
+				}
+				return res;
 			}
 
 			void PhysXWheelCollider::SetLocalPose(const Matrix4& transform) {
-				Matrix4& pose = Helpers::GetData(this)->pose;
+				auto* data = Helpers::GetData(this);
+				auto lock = Helpers::CarLock(this);
+				Matrix4& pose = data->pose;
 				if (transform == pose)
 					return;
 
 				// Update and mark dirty:
-				pose = transform;
+				{
+					std::unique_lock<decltype(data->poseLock)> diskLock(data->poseLock);
+					pose = transform;
+					data->diskPose = transform;
+				}
 				SingleMaterialPhysXCollider::SetLocalPose(pose);
 				Helpers::GetCar(this)->flags |= Helpers::FLAG_DIRTY;
+
+#if JIMARA_PHYSX_WHEEL_COLLIDER_LOG_DIRTY_STATE
 				Helpers::GetCar(this)->Body()->Scene()->APIInstance()->Log()
 					->Debug("PhysXWheelCollider::SetLocalPose - Position dirty!");
+#endif
 			}
 		}
 	}
