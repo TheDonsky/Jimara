@@ -5,7 +5,7 @@
 #include "PhysXConvexCollisionMesh.h"
 
 // Just in case we want to see when the vehicle gets reinitialized, we can turn a bunch of debug logs on with this.
-#define JIMARA_PHYSX_WHEEL_COLLIDER_LOG_DIRTY_STATE true
+#define JIMARA_PHYSX_WHEEL_COLLIDER_LOG_DIRTY_STATE false
 
 // For some reason, sweeps allow wheels to fall through when compressed, while raycasts are stable:
 #define JIMARA_PHYSX_WHEEL_COLLIDER_USE_SWEEPS false 
