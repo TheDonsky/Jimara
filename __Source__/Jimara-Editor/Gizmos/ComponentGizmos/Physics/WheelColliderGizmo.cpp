@@ -53,9 +53,10 @@ namespace Jimara {
 				{
 					m_wheelCircleRenderer->SetEnabled(true);
 					Transform* poseTransform = m_wheelCircleRenderer->GetTransform();
-					poseTransform->SetWorldPosition(worldPosition + suspensionDelta * collider->SuspensionDrop());
+					const Matrix4 diskPose = collider->DiskPose();
+					poseTransform->SetWorldPosition((worldMatrix * diskPose)[3u]);
 					static const Matrix4 flip = Math::MatrixFromEulerAngles(Vector3(0.0f, 0.0f, 90.0f));
-					poseTransform->SetWorldEulerAngles(Math::EulerAnglesFromMatrix(worldRotationMatrix * flip));
+					poseTransform->SetWorldEulerAngles(Math::EulerAnglesFromMatrix(worldRotationMatrix * diskPose * flip));
 					poseTransform->SetLocalScale(Vector3(radius, width, radius));
 				}
 
