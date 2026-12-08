@@ -7,17 +7,35 @@ namespace Jimara {
 	namespace Physics {
 		namespace PhysX {
 #pragma warning(disable: 4250)
+			/// <summary>
+			/// Wheel collider for PhysX backend.
+			/// </summary>
 			class PhysXWheelCollider : public virtual PhysicsWheelCollider, SingleMaterialPhysXCollider {
 			public:
+				/// <summary>
+				/// Creates a new Wheel Collider.
+				/// </summary>
+				/// <param name="body"> Dynamic body, the collider will attach to </param>
+				/// <param name="settings"> Wheel properties </param>
+				/// <param name="material"> Physics material </param>
+				/// <param name="listener"> Event listener </param>
+				/// <param name="enabled"> True, if the collider has to start-off active </param>
+				/// <returns> New instance of the wheel collider if successful, nullptr otherwise. </returns>
 				static Reference<PhysXWheelCollider> Create(
 					PhysXDynamicBody* body,
 					const WheelSettings& settings, PhysicsMaterial* material,
 					PhysicsCollider::EventListener* listener, bool enabled);
 
+				/// <summary> Virtual destructor </summary>
 				virtual ~PhysXWheelCollider();
 
+				/// <summary> Settings, applied to the wheel </summary>
 				virtual WheelSettings Settings()const override;
 
+				/// <summary>
+				/// Sets wheel settings 
+				/// </summary>
+				/// <param name="shape"> WheelSettings </param>
 				virtual void Configure(const WheelSettings& settings) override;
 
 				/// <summary> Current suspended wheel-disk pose, in wheel-space (relative to pose) </summary>
