@@ -10,6 +10,10 @@
 // For some reason, sweeps allow wheels to fall through when compressed, while raycasts are stable:
 #define JIMARA_PHYSX_WHEEL_COLLIDER_USE_SWEEPS false 
 
+// Per-vehicle friction pairs allows for frictionMultiplier to work as intended. 
+// In case we have any issues down the line, here's a switch for a global one:
+#define JIMARA_PHYSX_WHEEL_COLLIDER_USE_GLOBAL_FRICTION_PAIRS false
+
 namespace Jimara {
 	namespace Physics {
 		namespace PhysX {
@@ -52,23 +56,33 @@ namespace Jimara {
 #pragma region Vehicle Context
 				struct VehicleContext : public virtual ObjectCache<Reference<PhysXInstance>>::StoredObject {
 					const Reference<PhysXConvexCollisionMesh> shape;
-					const Reference<PhysXMaterial> defaultMaterial;
+#if JIMARA_PHYSX_WHEEL_COLLIDER_USE_GLOBAL_FRICTION_PAIRS
 					physx::PxVehicleDrivableSurfaceToTireFrictionPairs* const  frictionPairs = nullptr;
+#endif
+					const Reference<PhysXMaterial> defaultMaterial;
 
 					inline VehicleContext(
-						PhysXConvexCollisionMesh* collisionShape, 
-						PhysXMaterial* defaultMat,
-						physx::PxVehicleDrivableSurfaceToTireFrictionPairs* pairs)
+						PhysXConvexCollisionMesh* collisionShape,
+#if JIMARA_PHYSX_WHEEL_COLLIDER_USE_GLOBAL_FRICTION_PAIRS
+						physx::PxVehicleDrivableSurfaceToTireFrictionPairs* pairs,
+#endif
+						PhysXMaterial* defaultMat)
 						: shape(collisionShape)
-						, defaultMaterial(defaultMat)
-						, frictionPairs(pairs) {
+#if JIMARA_PHYSX_WHEEL_COLLIDER_USE_GLOBAL_FRICTION_PAIRS
+						, frictionPairs(pairs)
+#endif
+						, defaultMaterial(defaultMat) {
 						assert(shape != nullptr);
-						assert(defaultMaterial != nullptr);
+#if JIMARA_PHYSX_WHEEL_COLLIDER_USE_GLOBAL_FRICTION_PAIRS
 						assert(frictionPairs != nullptr);
+#endif
+						assert(defaultMaterial != nullptr);
 					}
 					inline virtual ~VehicleContext() {
+#if JIMARA_PHYSX_WHEEL_COLLIDER_USE_GLOBAL_FRICTION_PAIRS
 						if (frictionPairs != nullptr)
 							frictionPairs->release();
+#endif
 						RemoveVehicleAPIReference();
 					}
 
@@ -100,6 +114,7 @@ namespace Jimara {
 									if (!AddVehicleAPIReference(physx->operator ::physx::PxPhysics * ()))
 										return fail("Failed to make sure VehicleAPI is initialized! [File: ", __FILE__, "; Line: ", __LINE__, "]");
 
+#if JIMARA_PHYSX_WHEEL_COLLIDER_USE_GLOBAL_FRICTION_PAIRS
 									::physx::PxVehicleDrivableSurfaceToTireFrictionPairs* pairs = ::physx::PxVehicleDrivableSurfaceToTireFrictionPairs::allocate(1u, 1u);
 									if (pairs == nullptr) {
 										RemoveVehicleAPIReference();
@@ -110,9 +125,17 @@ namespace Jimara {
 										physx::PxVehicleDrivableSurfaceType driveableSurface;
 										driveableSurface.mType = 0u;
 										pairs->setup(1u, 1u, &material, &driveableSurface);
+										// Let us artificially increase the friction for now, to make slipping unlikely:
+										pairs->setTypePairFriction(0u, 0u, 1.75f);
 									}
+#endif
 
-									return Object::Instantiate<VehicleContext>(shape, defaultMaterial, pairs);
+									return Object::Instantiate<VehicleContext>(
+										shape,
+#if JIMARA_PHYSX_WHEEL_COLLIDER_USE_GLOBAL_FRICTION_PAIRS
+										pairs, 
+#endif
+										defaultMaterial);
 									});
 							}
 						};
@@ -165,6 +188,10 @@ namespace Jimara {
 					// Wheel query results:
 					std::vector<physx::PxWheelQueryResult> wheelQueryResults;
 
+#if !JIMARA_PHYSX_WHEEL_COLLIDER_USE_GLOBAL_FRICTION_PAIRS
+					physx::PxVehicleDrivableSurfaceToTireFrictionPairs* frictionPairs = nullptr;
+#endif
+
 					inline virtual ~SymData() {
 						if (vehDrive != nullptr)
 							vehDrive->free();
@@ -172,6 +199,10 @@ namespace Jimara {
 							wheelSymData->free();
 						if (suspensionQuery != nullptr)
 							suspensionQuery->release();
+#if !JIMARA_PHYSX_WHEEL_COLLIDER_USE_GLOBAL_FRICTION_PAIRS
+						if (frictionPairs != nullptr)
+							frictionPairs->release();
+#endif
 					}
 				};
 
@@ -276,6 +307,20 @@ namespace Jimara {
 					{
 						data->wheelQueryResults.resize(wheelLimit);
 					}
+
+#if !JIMARA_PHYSX_WHEEL_COLLIDER_USE_GLOBAL_FRICTION_PAIRS
+					// Friction pairs:
+					{
+						data->frictionPairs = ::physx::PxVehicleDrivableSurfaceToTireFrictionPairs::allocate(wheelLimit, 1u);
+						if (data->frictionPairs == nullptr)
+							return fail("Failed to allocate PxVehicleDrivableSurfaceToTireFrictionPairs! [File: ", __FILE__, "; Line: ", __LINE__, "]");
+
+						const physx::PxMaterial* material = car->vehicleContext->defaultMaterial->operator->();
+						physx::PxVehicleDrivableSurfaceType driveableSurface;
+						driveableSurface.mType = 0u;
+						data->frictionPairs->setup(wheelLimit, 1u, &material, &driveableSurface);
+					}
+#endif
 
 					return data;
 				}
@@ -402,11 +447,11 @@ namespace Jimara {
 						// Wheel:
 						{
 							physx::PxVehicleWheelData& wheel = pxWheels[i];
-							wheel.mMass = settings.mass;
-							wheel.mMOI = 0.5f * settings.mass * settings.radius * settings.radius; // ??;
-							wheel.mRadius = settings.radius;
-							wheel.mWidth = settings.width;
-							wheel.mDampingRate = settings.dampingRate;
+							wheel.mMass = std::abs(settings.mass);
+							wheel.mMOI = std::abs(0.5f * settings.mass * settings.radius * settings.radius); // ??;
+							wheel.mRadius = std::abs(settings.radius);
+							wheel.mWidth = std::abs(settings.width);
+							wheel.mDampingRate = std::abs(settings.dampingRate);
 							wheel.mMaxBrakeTorque = 0.0f; // PxVehicleNoDrive does not need this.
 							wheel.mMaxHandBrakeTorque = 0.0f; // PxVehicleNoDrive does not need this.
 							wheel.mMaxSteer = 0.0f; // PxVehicleNoDrive does not need this.
@@ -416,7 +461,12 @@ namespace Jimara {
 						// Tire:
 						{
 							physx::PxVehicleTireData& tire = pxTires[i];
-							tire.mType = 0u; // ??;
+							tire.mType =
+#if JIMARA_PHYSX_WHEEL_COLLIDER_USE_GLOBAL_FRICTION_PAIRS
+								0u;
+#else
+								i;
+#endif
 						}
 
 						// Offset
@@ -572,7 +622,8 @@ namespace Jimara {
 
 					
 					// Update drive parameters:
-					for (uint32_t i = 0u; i < car->wheels.Size(); i++) {
+					assert(car->symData->wheelLimit <= car->wheels.Size());
+					for (uint32_t i = 0u; i < car->symData->wheelLimit; i++) {
 						Data* data = car->wheels[i];
 						car->symData->vehDrive->setBrakeTorque(i, data->brakeTorque);
 						car->symData->vehDrive->setDriveTorque(i, data->driveTorque);
@@ -588,6 +639,30 @@ namespace Jimara {
 					physx::PxVehicleSuspensionRaycasts(car->symData->suspensionQuery, 1u, &wheels,
 						static_cast<uint32_t>(car->symData->queryResults.size()), car->symData->queryResults.data());
 #endif
+	
+
+#if !JIMARA_PHYSX_WHEEL_COLLIDER_USE_GLOBAL_FRICTION_PAIRS
+					// Update friction pairs based on what is touched:
+					assert(car->symData->queryResults.size() >= car->symData->wheelLimit);
+					assert(car->symData->frictionPairs != nullptr);
+					for (uint32_t i = 0u; i < car->symData->wheelLimit; i++) {
+						const auto& result = car->symData->queryResults[i];
+						if (!result.hasBlock)
+							continue;
+						if (result.block.shape == nullptr)
+							continue;
+						const physx::PxMaterial* const material = result.block.shape->getMaterialFromInternalFaceIndex(result.block.faceIndex);
+						if (material == nullptr)
+							continue;
+						const float staticFriction = material->getStaticFriction();
+						const float dynamicFriction = material->getDynamicFriction();
+						const float matFriction = Math::Max(staticFriction, dynamicFriction);
+						const float frictionScale = car->wheels[i]->settings.frictionMultiplier;
+						const float friction = matFriction * frictionScale;
+						car->symData->frictionPairs->setTypePairFriction(0u, i, friction);
+					}
+#endif
+
 					// __TODO__: Wake up the actor if query result changes while it's sleeping?
 
 
@@ -599,7 +674,11 @@ namespace Jimara {
 					}
 					physx::PxVehicleUpdates(deltaTime,
 						Translate(car->Body()->Scene()->Gravity()),
+#if JIMARA_PHYSX_WHEEL_COLLIDER_USE_GLOBAL_FRICTION_PAIRS
 						*car->vehicleContext->frictionPairs,
+#else
+						*car->symData->frictionPairs,
+#endif
 						1u, &wheels,
 						&wheelQueryResult);
 
