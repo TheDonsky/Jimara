@@ -26,6 +26,9 @@ namespace Jimara {
 			/// <summary> Damping rate, applied to the wheel </summary>
 			float dampingRate = 0.25f;
 
+			/// <summary> Scales up contact material's friction by this amount </summary>
+			float frictionMultiplier = 1.0f;
+
 			/// <summary>
 			/// Compares wheel properties
 			/// </summary>
@@ -101,7 +104,8 @@ namespace Jimara {
 				suspensionDelta == other.suspensionDelta &&
 				suspensionStrength == other.suspensionStrength &&
 				maxSuspensionDroop == other.maxSuspensionDroop &&
-				dampingRate == other.dampingRate;
+				dampingRate == other.dampingRate &&
+				frictionMultiplier == other.frictionMultiplier;
 		}
 	}
 }

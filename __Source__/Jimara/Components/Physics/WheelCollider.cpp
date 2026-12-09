@@ -29,6 +29,7 @@ namespace Jimara {
 	JIMARA_WHEEL_COLLIDER_EXPOSE_PROPERTY(SuspensionStrength, SetSuspensionStrength, suspensionStrength, float);
 	JIMARA_WHEEL_COLLIDER_EXPOSE_PROPERTY(MaxSuspensionDroop, SetMaxSuspensionDroop, maxSuspensionDroop, float);
 	JIMARA_WHEEL_COLLIDER_EXPOSE_PROPERTY(DampingRate, SetDampingRate, dampingRate, float);
+	JIMARA_WHEEL_COLLIDER_EXPOSE_PROPERTY(FrictionScale, SetFrictionScale, frictionMultiplier, float);
 #undef JIMARA_WHEEL_COLLIDER_EXPOSE_PROPERTY
 
 	float WheelCollider::BrakeTorque()const {
@@ -100,6 +101,7 @@ namespace Jimara {
 			JIMARA_SERIALIZE_FIELD_GET_SET(MaxSuspensionDroop, SetMaxSuspensionDroop,
 				"Max Suspension Droop", "Maximal droop percentile for the suspension (ei max offset will be (1 + droop) * suspensionDelta)");
 			JIMARA_SERIALIZE_FIELD_GET_SET(DampingRate, SetDampingRate, "Damping Rate", "Damping rate, applied to the wheel");
+			JIMARA_SERIALIZE_FIELD_GET_SET(FrictionScale, SetFrictionScale, "Friction Scale", "Scales up contact material's friction by this amount");
 			
 			JIMARA_SERIALIZE_FIELD_GET_SET(BrakeTorque, SetBrakeTorque, "Brake Torque", "Brake torque, applied to the wheel");
 			JIMARA_SERIALIZE_FIELD_GET_SET(DriveTorque, SetDriveTorque, "Drive Torque", 

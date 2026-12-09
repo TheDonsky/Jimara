@@ -84,6 +84,15 @@ namespace Jimara {
 		/// <param name="rate"> Damping rate, applied to the wheel </param>
 		void SetDampingRate(float rate);
 
+		/// <summary> Scales up contact material's friction by this amount </summary>
+		float FrictionScale()const;
+
+		/// <summary>
+		/// Sets wheel's friction scale
+		/// </summary>
+		/// <param name="scale"> Scales up contact material's friction by this amount </param>
+		void SetFrictionScale(float scale);
+
 
 
 		/// <summary> Brake torque, applied to the wheel </summary>
