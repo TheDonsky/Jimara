@@ -88,6 +88,17 @@ namespace Jimara {
 			/// <param name="maxMagnitude"> Maximal input length </param>
 			inline void SetMaxMagnitude(float maxMagnitude) { m_maxMagnitude = Math::Max(maxMagnitude, 0.0f); }
 
+			/// <summary> Input deadzone </summary>
+			inline Vector2 Deadzone()const { return m_deadzone; }
+
+			/// <summary>
+			/// Sets input deadzone
+			/// </summary>
+			/// <param name="deadzone"> Input deadzone [0, inf) </param>
+			inline void SetDeadzone(Vector2 deadzone) { 
+				m_deadzone = Vector2(Math::Max(deadzone.x, 0.0f), Math::Max(deadzone.y, 0.0f)); 
+			}
+
 			/// <summary>
 			/// Exposes fields
 			/// </summary>
@@ -114,6 +125,9 @@ namespace Jimara {
 
 			// Maximal magnitude of the input
 			float m_maxMagnitude = std::numeric_limits<float>::infinity();
+
+			// Input deadzone
+			Vector2 m_deadzone = Vector2(0.0f);
 		};
 	}
 

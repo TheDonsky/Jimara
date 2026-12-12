@@ -21,9 +21,9 @@ namespace Jimara {
 						"NORMALIZE", InputFlags::NORMALIZE,
 						"NO_VALUE_ON_NO_INPUT", InputFlags::NO_VALUE_ON_NO_INPUT,
 						"NO_VALUE_IF_DISABLED", InputFlags::NO_VALUE_IF_DISABLED));
-				JIMARA_SERIALIZE_FIELD(m_maxMagnitude, "Max magnitude",
+				JIMARA_SERIALIZE_FIELD_GET_SET(MaxMagnitude, SetMaxMagnitude, "Max magnitude",
 					"Maximal magnitude of the output; If NORMALIZE flag is set and MaxMagnitude is not infinite, it'll act as a value scaler ");
-				m_maxMagnitude = Math::Max(m_maxMagnitude, 0.0f);
+				JIMARA_SERIALIZE_FIELD_GET_SET(Deadzone, SetDeadzone, "Deadzone", "Input Deadzone");
 			};
 		}
 
@@ -39,21 +39,24 @@ namespace Jimara {
 			const Vector2 rawInput(
 				Context()->Input()->GetAxis(m_horizontal, m_deviceId),
 				Context()->Input()->GetAxis(m_vertical, m_deviceId));
-			const float sqrMagn = Math::SqrMagnitude(rawInput);
+			const Vector2 deadzonedInput(
+				(std::abs(rawInput.x) < m_deadzone.x) ? 0.0f : rawInput.x,
+				(std::abs(rawInput.y) < m_deadzone.x) ? 0.0f : rawInput.y);
+			const float sqrMagn = Math::SqrMagnitude(deadzonedInput);
 			if (sqrMagn < std::numeric_limits<float>::epsilon()) {
 				if (hasFlag(InputFlags::NO_VALUE_ON_NO_INPUT))
 					return std::optional<Vector2>();
 				else return Vector2(0.0f);
 			}
 			else if (hasFlag(InputFlags::NORMALIZE)) {
-				const Vector2 direction = (rawInput / std::sqrt(sqrMagn));
+				const Vector2 direction = (deadzonedInput / std::sqrt(sqrMagn));
 				return std::isinf(m_maxMagnitude) ? direction : (direction * m_maxMagnitude);
 			}
 			else {
 				const float magn = std::sqrt(sqrMagn);
 				if (magn <= m_maxMagnitude)
-					return rawInput;
-				else return rawInput * (m_maxMagnitude / magn);
+					return deadzonedInput;
+				else return deadzonedInput * (m_maxMagnitude / magn);
 			}
 		}
 	}
