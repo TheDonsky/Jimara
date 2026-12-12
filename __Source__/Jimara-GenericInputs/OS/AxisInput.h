@@ -64,6 +64,15 @@ namespace Jimara {
 			/// <param name="flags"> Settings </param>
 			inline void SetFlags(InputFlags flags) { m_flags = flags; }
 
+			/// <summary> Input deadzone </summary>
+			inline float Deadzone()const { return m_deadzone; }
+
+			/// <summary>
+			/// Sets input deadzone
+			/// </summary>
+			/// <param name="deadzone"> Input deadzone [0, inf) </param>
+			inline void SetDeadzone(float deadzone) { m_deadzone = Math::Max(deadzone, 0.0f); }
+
 			/// <summary>
 			/// Exposes fields
 			/// </summary>
@@ -79,6 +88,9 @@ namespace Jimara {
 
 			// Device id
 			uint32_t m_deviceId = 0u;
+
+			// Input deadzone
+			float m_deadzone = 0.0f;
 
 			// Flags
 			InputFlags m_flags = static_cast<InputFlags>(

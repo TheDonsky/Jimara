@@ -19,6 +19,7 @@ namespace Jimara {
 					Object::Instantiate<Jimara::Serialization::EnumAttribute<std::underlying_type_t<InputFlags>>>(true,
 						"NO_VALUE_ON_NO_INPUT", InputFlags::NO_VALUE_ON_NO_INPUT,
 						"NO_VALUE_IF_DISABLED", InputFlags::NO_VALUE_IF_DISABLED));
+				JIMARA_SERIALIZE_FIELD_GET_SET(Deadzone, SetDeadzone, "Deadzone", "Input Deadzone");
 			};
 		}
 
@@ -31,7 +32,8 @@ namespace Jimara {
 			auto input = [&](Jimara::OS::Input::KeyCode code) {
 				return Context()->Input()->KeyPressed(code) ? 1.0f : 0.0f;
 			};
-			const float value = Context()->Input()->GetAxis(m_axis, m_deviceId);
+			const float rawValue = Context()->Input()->GetAxis(m_axis, m_deviceId);
+			const float value = (std::abs(rawValue) < Deadzone()) ? 0.0f : rawValue;
 			if (hasFlag(InputFlags::NO_VALUE_ON_NO_INPUT) && std::abs(value) < std::numeric_limits<float>::epsilon())
 				return std::optional<float>();
 			else return value;
