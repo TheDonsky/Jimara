@@ -467,6 +467,8 @@ namespace Jimara {
 #else
 								i;
 #endif
+							tire.mLatStiffY = std::abs(settings.lateralStiffness) * 16.0f;
+							tire.mLongitudinalStiffnessPerUnitGravity = std::abs(car->symData->carMass * settings.longitudinalStiffness);
 						}
 
 						// Offset

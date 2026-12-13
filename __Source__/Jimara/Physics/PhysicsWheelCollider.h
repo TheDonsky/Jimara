@@ -17,7 +17,7 @@ namespace Jimara {
 			/// <summary> Direction, multiplied by distance (in wheel-space) </summary>
 			Vector3 suspensionDelta = Math::Down() * 0.5f;
 
-			/// <summary> Spring strength </summary>
+			/// <summary> Spring strength (in newton/meters) </summary>
 			float suspensionStrength = 1.0f;
 
 			/// <summary> Maximal droop percentile for the suspension (ei max offset will be (1 + droop) * suspensionDelta) </summary>
@@ -28,6 +28,18 @@ namespace Jimara {
 
 			/// <summary> Scales up contact material's friction by this amount </summary>
 			float frictionMultiplier = 1.0f;
+
+			/// <summary> 
+			/// Normalized lateral stiffness of the tire 
+			/// <para/> Controls side grip. Interpretation is allowed to differ per Physics backend.
+			/// </summary>
+			float lateralStiffness = 1.0f;
+
+			/// <summary> 
+			/// Normalized longitudinal stiffness of the tire 
+			/// <para/> Controls grip in front direction. Interpretation is allowed to differ per Physics backend.
+			/// </summary>
+			float longitudinalStiffness = 1.0f;
 
 			/// <summary>
 			/// Compares wheel properties
@@ -105,7 +117,9 @@ namespace Jimara {
 				suspensionStrength == other.suspensionStrength &&
 				maxSuspensionDroop == other.maxSuspensionDroop &&
 				dampingRate == other.dampingRate &&
-				frictionMultiplier == other.frictionMultiplier;
+				frictionMultiplier == other.frictionMultiplier &&
+				lateralStiffness == other.lateralStiffness &&
+				longitudinalStiffness == other.longitudinalStiffness;
 		}
 	}
 }

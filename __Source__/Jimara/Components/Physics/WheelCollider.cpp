@@ -30,6 +30,8 @@ namespace Jimara {
 	JIMARA_WHEEL_COLLIDER_EXPOSE_PROPERTY(MaxSuspensionDroop, SetMaxSuspensionDroop, maxSuspensionDroop, float);
 	JIMARA_WHEEL_COLLIDER_EXPOSE_PROPERTY(DampingRate, SetDampingRate, dampingRate, float);
 	JIMARA_WHEEL_COLLIDER_EXPOSE_PROPERTY(FrictionScale, SetFrictionScale, frictionMultiplier, float);
+	JIMARA_WHEEL_COLLIDER_EXPOSE_PROPERTY(LateralStiffness, SetLateralStiffness, lateralStiffness, float);
+	JIMARA_WHEEL_COLLIDER_EXPOSE_PROPERTY(LongitudinalStiffness, SetLongitudinalStiffness, longitudinalStiffness, float);
 #undef JIMARA_WHEEL_COLLIDER_EXPOSE_PROPERTY
 
 	float WheelCollider::BrakeTorque()const {
@@ -101,8 +103,13 @@ namespace Jimara {
 			JIMARA_SERIALIZE_FIELD_GET_SET(MaxSuspensionDroop, SetMaxSuspensionDroop,
 				"Max Suspension Droop", "Maximal droop percentile for the suspension (ei max offset will be (1 + droop) * suspensionDelta)");
 			JIMARA_SERIALIZE_FIELD_GET_SET(DampingRate, SetDampingRate, "Damping Rate", "Damping rate, applied to the wheel");
+
 			JIMARA_SERIALIZE_FIELD_GET_SET(FrictionScale, SetFrictionScale, "Friction Scale", "Scales up contact material's friction by this amount");
-			
+			JIMARA_SERIALIZE_FIELD_GET_SET(LateralStiffness, SetLateralStiffness, "Lateral Stiffness", 
+				"Normalized lateral stiffness of the tire (Controls side grip)");
+			JIMARA_SERIALIZE_FIELD_GET_SET(LongitudinalStiffness, SetLongitudinalStiffness, "LongitudinalStiffness",
+				"Normalized longitudinal stiffness of the tire (Controls grip in front direction) ");
+
 			JIMARA_SERIALIZE_FIELD_GET_SET(BrakeTorque, SetBrakeTorque, "Brake Torque", "Brake torque, applied to the wheel");
 			JIMARA_SERIALIZE_FIELD_GET_SET(DriveTorque, SetDriveTorque, "Drive Torque", 
 				"Drive torque, applied to the wheel (negative values attempt to move the wheel backwards)");

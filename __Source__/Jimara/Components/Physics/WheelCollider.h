@@ -93,6 +93,24 @@ namespace Jimara {
 		/// <param name="scale"> Scales up contact material's friction by this amount </param>
 		void SetFrictionScale(float scale);
 
+		/// <summary> Normalized lateral stiffness of the tire (Controls side grip)  </summary>
+		float LateralStiffness()const;
+
+		/// <summary>
+		/// Sets lateral stiffness
+		/// </summary>
+		/// <param name="scale"> Normalized lateral stiffness of the tire </param>
+		void SetLateralStiffness(float scale);
+
+		/// <summary> Normalized longitudinal stiffness of the tire (Controls grip in front direction)  </summary>
+		float LongitudinalStiffness()const;
+
+		/// <summary>
+		/// Sets longitudinal stiffness
+		/// </summary>
+		/// <param name="scale"> Normalized longitudinal stiffness of the tire </param>
+		void SetLongitudinalStiffness(float scale);
+
 
 
 		/// <summary> Brake torque, applied to the wheel </summary>
