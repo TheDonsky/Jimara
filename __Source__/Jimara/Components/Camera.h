@@ -191,7 +191,7 @@ namespace Jimara {
 		volatile float m_orthographicSize = 8.0f;
 
 		// Close plane
-		volatile float m_closePlane = 0.01f;
+		volatile float m_closePlane = 0.1f;
 
 		// Far plane
 		volatile float m_farPlane = 1000.0f;
