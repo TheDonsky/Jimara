@@ -1,11 +1,39 @@
 #include "WheelColliderGizmo.h"
 #include <Jimara/Components/Physics/WheelCollider.h>
 #include <Jimara/Data/Geometry/MeshConstants.h>
+#include <Jimara/Data/Geometry/MeshFromSpline.h>
 #include <Jimara/Data/Materials/SampleDiffuse/SampleDiffuseShader.h>
 
 
 namespace Jimara {
 	namespace Editor {
+		struct WheelColliderGizmo::Helpers {
+			static TriMesh* WheelShape() {
+				static const constexpr uint32_t circleSegments = 32u;
+				static const Reference<TriMesh> shape = MeshFromSpline::Tri(
+					MeshFromSpline::SplineCurve([](uint32_t segment) {
+						MeshFromSpline::SplineVertex vert = {};
+						const float angleRad = Math::Radians((static_cast<float>(segment) / static_cast<float>(circleSegments)) * 360.0f);
+						vert.position = Vector3(0.0f, std::sin(angleRad), std::cos(angleRad));
+						vert.right = Vector3(1.0f, 0.0f, 0.0f);
+						vert.up = vert.position;
+						return vert;
+						}),
+					circleSegments,
+					MeshFromSpline::RingCurve([](uint32_t i) {
+						return
+							(i == 0u) ? Vector2(-0.5f, -0.25f) :
+							(i == 1u) ? Vector2(-0.5f, 0.0f) :
+							(i == 2u) ? Vector2(0.5f, 0.0f) :
+							(i == 3u) ? Vector2(0.5f, -0.25f) :
+							Vector2();
+						}),
+					4u,
+					MeshFromSpline::Flags::CLOSE_SPLINE, "Wheel");
+				return shape;
+			}
+		};
+
 		WheelColliderGizmo::WheelColliderGizmo(Scene::LogicContext* context)
 			: Component(context, "WheelColliderGizmo")
 			, m_wheelCircleRenderer(Object::Instantiate<MeshRenderer>(
@@ -15,12 +43,12 @@ namespace Jimara {
 			const Reference<const Material::Instance> material = SampleDiffuseShader::MaterialInstance(Context(), Vector3(0.0f, 1.0f, 0.0f));
 			
 			m_wheelCircleRenderer->SetMaterialInstance(material);
-			m_wheelCircleRenderer->SetMesh(MeshConstants::Tri::Cylinder());
+			m_wheelCircleRenderer->SetMesh(Helpers::WheelShape());
 			m_wheelCircleRenderer->SetLayer(static_cast<Layer>(GizmoLayers::WORLD_SPACE));
 			m_wheelCircleRenderer->SetGeometryType(Graphics::GraphicsPipeline::IndexType::EDGE);
 			
 			m_wheelSuspensionLineRenderer->SetMaterialInstance(material);
-			m_wheelSuspensionLineRenderer->SetMesh(MeshConstants::Tri::Cube());
+			m_wheelSuspensionLineRenderer->SetMesh(MeshConstants::Tri::WireCube());
 			m_wheelSuspensionLineRenderer->SetLayer(static_cast<Layer>(GizmoLayers::WORLD_SPACE));
 			m_wheelSuspensionLineRenderer->SetGeometryType(Graphics::GraphicsPipeline::IndexType::EDGE);
 		}
@@ -55,8 +83,7 @@ namespace Jimara {
 					Transform* poseTransform = m_wheelCircleRenderer->GetTransform();
 					const Matrix4 diskPose = collider->DiskPose();
 					poseTransform->SetWorldPosition((worldMatrix * diskPose)[3u]);
-					static const Matrix4 flip = Math::MatrixFromEulerAngles(Vector3(0.0f, 0.0f, 90.0f));
-					poseTransform->SetWorldEulerAngles(Math::EulerAnglesFromMatrix(worldRotationMatrix * diskPose * flip));
+					poseTransform->SetWorldEulerAngles(Math::EulerAnglesFromMatrix(worldRotationMatrix * diskPose));
 					poseTransform->SetLocalScale(Vector3(radius, width, radius));
 				}
 

@@ -30,6 +30,9 @@ namespace Jimara {
 			// Underlying renderers
 			const Reference<MeshRenderer> m_wheelCircleRenderer;
 			const Reference<MeshRenderer> m_wheelSuspensionLineRenderer;
+
+			// Some private stuff
+			struct Helpers;
 		};
 	}
 
