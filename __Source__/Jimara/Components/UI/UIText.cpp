@@ -602,8 +602,8 @@ namespace Jimara {
 					{
 						descriptor.indexBuffer.buffer = m_textMesh.indices->BoundObject();
 						descriptor.indexBuffer.baseIndexOffset = 0u;
-						descriptor.indexBuffer.indexCount = (descriptor.indexBuffer.buffer == nullptr) ? 0u
-							: static_cast<uint32_t>(descriptor.indexBuffer.buffer->ObjectCount());
+						descriptor.indexBuffer.indexCount =
+							(descriptor.indexBuffer.buffer == nullptr) ? 0u : static_cast<uint32_t>(m_textMesh.usedIndexCount);
 					}
 
 					// Instances:
