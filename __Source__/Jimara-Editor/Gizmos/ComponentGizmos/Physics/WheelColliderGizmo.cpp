@@ -84,7 +84,7 @@ namespace Jimara {
 					const Matrix4 diskPose = collider->DiskPose();
 					poseTransform->SetWorldPosition((worldMatrix * diskPose)[3u]);
 					poseTransform->SetWorldEulerAngles(Math::EulerAnglesFromMatrix(worldRotationMatrix * diskPose));
-					poseTransform->SetLocalScale(Vector3(radius, width, radius));
+					poseTransform->SetLocalScale(Vector3(width, radius, radius));
 				}
 
 				// Suspension display:
