@@ -1,5 +1,6 @@
 #include "WheelCollider.h"
 #include "../../Data/Serialization/Helpers/SerializerMacros.h"
+#include "../../Data/Serialization/Attributes/EnumAttribute.h"
 
 
 namespace Jimara {
@@ -193,8 +194,31 @@ namespace Jimara {
 
 	WheelColliderDisk::~WheelColliderDisk() {}
 
+	const Object* WheelColliderDisk::PoseFlagsEnumAttribute() {
+		static const Reference<const Object> attribute =
+			Object::Instantiate<Serialization::EnumAttribute<std::underlying_type_t<Flags>>>(
+				true,
+				"MATCH_LONGITUDINAL_ROTATION", Flags::MATCH_LONGITUDINAL_ROTATION,
+				"MATCH_STEER_ANGLE", Flags::MATCH_STEER_ANGLE,
+				"MATCH_POSITION_X", Flags::MATCH_POSITION_X,
+				"MATCH_POSITION_Y", Flags::MATCH_POSITION_Y,
+				"MATCH_POSITION_Z", Flags::MATCH_POSITION_Z);
+		return attribute;
+	}
+
+	WheelColliderDisk::Flags WheelColliderDisk::PoseFlags()const {
+		return m_flags;
+	}
+
+	void WheelColliderDisk::SetPoseFlags(Flags flags) {
+		m_flags = flags;
+	}
+
 	void WheelColliderDisk::GetFields(Callback<Serialization::SerializedObject> recordElement) {
 		Component::GetFields(recordElement);
+		JIMARA_SERIALIZE_FIELDS(this, recordElement) {
+			JIMARA_SERIALIZE_FIELD_GET_SET(PoseFlags, SetPoseFlags, "Flags", "Pose Flags", PoseFlagsEnumAttribute());
+		};
 	}
 
 	void WheelColliderDisk::PostPhysicsSynch() {
@@ -202,8 +226,28 @@ namespace Jimara {
 		if (wheel == nullptr)
 			return;
 
+		auto hasFlags = [&](Flags flags) {
+			return (m_flags & flags) == flags;
+		};
+
 		const Matrix4 targetPose = wheel->DiskPose();
-		SetLocalPosition(targetPose[3u]);
-		SetLocalEulerAngles(Math::EulerAnglesFromMatrix(targetPose));
+		SetLocalPosition(Vector3(
+			hasFlags(Flags::MATCH_POSITION_X) ? targetPose[3u].x : 0.0f,
+			hasFlags(Flags::MATCH_POSITION_Y) ? targetPose[3u].y : 0.0f,
+			hasFlags(Flags::MATCH_POSITION_Z) ? targetPose[3u].z : 0.0f));
+		
+		auto calculateLongitudinalRotation = [&]() {
+			// Projected 'local up' direction on a 'YZ' plane.
+			// upDir.x and upDir.y will be cos(angle) and sin(angle), respectively.
+			const Vector2 upDir = Math::Normalize(Vector2(targetPose[1u].y, targetPose[1u].z));
+			const float acos = Math::Degrees(std::acos(upDir.x));
+			const float angle = ((upDir.y >= 0.0f) ? acos : (360.0f - acos));
+			return angle;
+		};
+		SetLocalEulerAngles(
+			hasFlags(Flags::MATCH_LONGITUDINAL_ROTATION | Flags::MATCH_STEER_ANGLE) ? Math::EulerAnglesFromMatrix(targetPose) :
+			hasFlags(Flags::MATCH_LONGITUDINAL_ROTATION) ? Vector3(calculateLongitudinalRotation(), 0.0f, 0.0f) :
+			hasFlags(Flags::MATCH_STEER_ANGLE) ? Vector3(0.0f, wheel->SteeringAngle(), 0.0f) :
+			Vector3(0.0f));
 	}
 }

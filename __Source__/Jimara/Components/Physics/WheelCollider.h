@@ -220,6 +220,53 @@ namespace Jimara {
 		virtual ~WheelColliderDisk();
 		
 		/// <summary>
+		/// Disk flags
+		/// </summary>
+		enum class Flags : uint8_t {
+			/// <summary> Emptry bitmask </summary>
+			NONE = 0,
+
+			/// <summary> Collider disk will spin according to DiskPose </summary>
+			MATCH_LONGITUDINAL_ROTATION = (1 << 0),
+
+			/// <summary> 
+			/// Wheel Disk will rotate alongside steering angle specified
+			/// <para/> If used in conjunction with MATCH_LONGITUDINAL_ROTATION, rotation angle will simply be derived from DiskPose.
+			/// </summary>
+			MATCH_STEER_ANGLE = (1 << 1),
+
+			/// <summary> DiskPose x totation will be applied to the wheel collider disk </summary>
+			MATCH_POSITION_X = (1 << 2),
+
+			/// <summary> DiskPose y totation will be applied to the wheel collider disk </summary>
+			MATCH_POSITION_Y = (1 << 3),
+
+			/// <summary> DiskPose z totation will be applied to the wheel collider disk </summary>
+			MATCH_POSITION_Z = (1 << 4),
+
+
+			/// <summary> All flags </summary>
+			ALL = (
+				MATCH_LONGITUDINAL_ROTATION |
+				MATCH_STEER_ANGLE |
+				MATCH_POSITION_X |
+				MATCH_POSITION_Y |
+				MATCH_POSITION_Z)
+		};
+
+		/// <summary> Enumeration bitmask attribute for WheelColliderDisk::Flags </summary>
+		static const Object* PoseFlagsEnumAttribute();
+
+		/// <summary> Disk flags </summary>
+		Flags PoseFlags()const;
+
+		/// <summary>
+		/// Sets disk pose flags
+		/// </summary>
+		/// <param name="flags"> Disk flags </param>
+		void SetPoseFlags(Flags flags);
+
+		/// <summary>
 		/// Exposes fields to serialization utilities
 		/// </summary>
 		/// <param name="recordElement"> Reports elements with this </param>
@@ -227,9 +274,14 @@ namespace Jimara {
 
 		/// <summary> Invoked by the environment right after each physics synch point </summary>
 		virtual void PostPhysicsSynch() override;
+
+	private:
+		Flags m_flags = Flags::ALL;
 	};
 #pragma warning(default: 4250)
 
+	// Boolean operands for the WheelColliderDisk::Flags
+	JIMARA_DEFINE_ENUMERATION_BOOLEAN_OPERATIONS(WheelColliderDisk::Flags);
 
 
 	// Type detail callbacks
