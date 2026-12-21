@@ -40,11 +40,9 @@ struct Jimara_PBR_Fragment {
 /// <param name="photonOrigin"> Incoming photon origin </param>
 /// <param name="photonType"> Incoming photon type </param>
 /// <param name="viewPosition"> Viewport/Camera position </param>
-/// <param name="unclampedColor"> Evaluated color </param>
-/// <param name="viewCosine"> dot(fragment.normal, viewDirection) </param>
-void Jimara_PBR_Eval(
-	in const Jimara_PBR_Fragment fragment, in const vec3 photonOrigin, in const uint photonType, in const vec3 viewPosition,
-	out vec3 unclampedColor, out float viewCosine) {
+/// <returns> Evaluated color </returns>
+vec3 Jimara_PBR_Eval(
+	in const Jimara_PBR_Fragment fragment, in const vec3 photonOrigin, in const uint photonType, in const vec3 viewPosition) {
 
 	// Calculate light & camera directions, alongside their mid-dir
 	const vec3 lightDirection = normalize(photonOrigin - fragment.position);
@@ -53,7 +51,7 @@ void Jimara_PBR_Eval(
 
 	// Clamped cosines:
 	const float lightCosine = max(dot(fragment.normal, lightDirection), 0.0);
-	viewCosine = max(dot(fragment.normal, viewDirection), 0.0);
+	const float viewCosine = max(dot(fragment.normal, viewDirection), 0.0);
 	const float halfWayCosine = max(dot(fragment.normal, halfWayDir), 0.0);
 	
 	// Common variables:
@@ -62,16 +60,12 @@ void Jimara_PBR_Eval(
 
 	// Special cases for the IBL.... (Let us trust compiler optimizations to simplify the code for special cases)
 	if ((photonType & Photon_Type_DiffuseIrradiance) == Photon_Type_DiffuseIrradiance) {
-		viewCosine = 1.0;
-		unclampedColor = min(1.0 - Jimara_PBR_FresnelSchlick_ROUGHNESS, 1.0) * fragment.albedo;
-		return;
+		return min(1.0 - Jimara_PBR_FresnelSchlick_ROUGHNESS, 1.0) * fragment.albedo;
 	}
 	else if ((photonType & Photon_Type_SpecularIrradiance) == Photon_Type_SpecularIrradiance) {
 		const vec2 envBRDF = texture(jimara_BindlessTextures[nonuniformEXT(Jimara_BRDF_IntegrationMapId)],
 			vec2(viewCosine, fragment.roughness)).rg;
-		viewCosine = 1.0;
-		unclampedColor = min(Jimara_PBR_FresnelSchlick_ROUGHNESS * envBRDF.x + envBRDF.y, 1.0);
-		return;
+		return min(Jimara_PBR_FresnelSchlick_ROUGHNESS * envBRDF.x + envBRDF.y, 1.0);
 	}
 	#undef Jimara_PBR_FresnelSchlick_ROUGHNESS
 
@@ -81,7 +75,7 @@ void Jimara_PBR_Eval(
 		float roughnessSQR = max(fragment.roughness * fragment.roughness, Jimara_PBR_MinNdfRoughness);
 		const float roughnessNDF = roughnessSQR * roughnessSQR;
 		const float divSqrt = halfWayCosine * halfWayCosine * (roughnessNDF - 1.0) + 1.0;
-		ndf = roughnessNDF / (divSqrt * divSqrt /* * PI */); // __TODO__: Do we need this PI here?
+		ndf = roughnessNDF / (divSqrt * divSqrt * PI);
 	}
 
 	// Geometry function:
@@ -95,12 +89,12 @@ void Jimara_PBR_Eval(
 	}
 
 	// Fresnel equasion:
-	const vec3 f = FresnelSchlick(halfWayCosine, f0);
+	const vec3 f = FresnelSchlick(max(dot(halfWayDir, viewDirection), 0.0), f0);
 
 	// Split photon into specular and refracted parts and return the sum:
 	const vec3 specularColor = (ndf * g * f) / max(4.0 * viewCosine * lightCosine, Jimara_PBR_MinNdfRoughness);
-	const vec3 refractedColor = (1.0 - fragment.metalness) * (vec3(1.0) - f) * fragment.albedo /* / PI */;
-	unclampedColor = (refractedColor + specularColor);
+	const vec3 refractedColor = (1.0 - fragment.metalness) * (vec3(1.0) - f) * fragment.albedo  / PI;
+	return (refractedColor + specularColor) * lightCosine;
 }
 
 /// <summary>
@@ -111,10 +105,8 @@ void Jimara_PBR_Eval(
 /// <param name="viewPosition"> Viewport/Camera position </param>
 /// <returns> BRDF Evaluation </returns>
 vec3 Jimara_PBR_BRDF(in const Jimara_PBR_Fragment fragment, in const Photon photon, in const vec3 viewPosition) {
-	vec3 unclampedColor;
-	float viewCosine;
-	Jimara_PBR_Eval(fragment, photon.origin, photon.type, viewPosition, unclampedColor, viewCosine);
-	return min(unclampedColor, 1.0) * viewCosine * photon.color;
+	const vec3 unclampedColor = Jimara_PBR_Eval(fragment, photon.origin, photon.type, viewPosition);
+	return min(unclampedColor, 1.0) /* * viewCosine */ * photon.color;
 }
 
 #ifdef JM_ShaderStage
@@ -217,14 +209,11 @@ bool Jimara_PBR_RequestBounceSample(in const Jimara_PBR_Fragment fragment, in co
 		requestedSample.direction = normalize(reflect(-viewDelta, normal));
 		vec3 brdfOverPDF;
 		{
-			vec3 color;
-			float viewCosine;
-			Jimara_PBR_Eval(fragment, 
-				fragment.position + requestedSample.direction, Photon_Type_Default, fragment.position + viewDelta,
-				color, viewCosine);
+			vec3 color = Jimara_PBR_Eval(fragment, 
+				fragment.position + requestedSample.direction, Photon_Type_Default, fragment.position + viewDelta);
 			if (roughness <= Jimara_PBR_MinNdfRoughness)
 				color = min(color, 1.0);
-			brdfOverPDF = min(color * (1.0 / pdf), 1.0) * viewCosine;
+			brdfOverPDF = min(color * (1.0 / pdf), 1.0); // __TODO__: Clamping breaks physics here. Once we have a denoiser, this should be removed.
 		}
 		if (isnan(brdfOverPDF.x) || isnan(brdfOverPDF.y) || isnan(brdfOverPDF.z) ||
 			isinf(brdfOverPDF.x) || isinf(brdfOverPDF.y) || isinf(brdfOverPDF.z))
