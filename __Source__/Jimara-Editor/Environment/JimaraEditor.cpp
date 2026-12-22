@@ -930,6 +930,7 @@ namespace Jimara {
 			};
 
 			// Reload libs:
+			std::vector<OS::Path> libPaths;
 			OS::Path::IterateDirectory(GAME_LIBRARY_DIRECTORY, [&](const OS::Path& path) {
 				const OS::Path extension = [&]() {
 					const std::string rawExtension = OS::Path(path.extension());
@@ -939,7 +940,8 @@ namespace Jimara {
 					return rv;
 				}();
 				const bool isLibrary = (path.extension() == OS::DynamicLibrary::FileExtension());
-				if ((!isLibrary) && (extension != ".spv") && (extension != ".json")) return true;
+				if ((!isLibrary) && (extension != ".spv") && (extension != ".json")) 
+					return true;
 				const OS::Path copiedFile = getCopiedPath(path);
 				{
 					std::error_code fsError;
@@ -954,13 +956,15 @@ namespace Jimara {
 						return true;
 					}
 				}
-				if (isLibrary) {
-					Reference<OS::DynamicLibrary> library = OS::DynamicLibrary::Load(copiedFile, m_context->Log());
-					if (library == nullptr) m_context->Log()->Warning("JimaraEditor - Failed to load '", copiedFile, "'! Ignoring the file...");
-					else m_gameLibraries.push_back(library);
-				}
+				if (isLibrary)
+					libPaths.push_back(copiedFile);
 				return true;
 				});
+			for (const auto& copiedFile : libPaths) {
+				Reference<OS::DynamicLibrary> library = OS::DynamicLibrary::Load(copiedFile, m_context->Log());
+				if (library == nullptr) m_context->Log()->Warning("JimaraEditor - Failed to load '", copiedFile, "'! Ignoring the file...");
+				else m_gameLibraries.push_back(library);
+			}
 			m_context->Log()->Info("JimaraEditor::OnGameLibraryUpdated - Libraries reloaded [Time: ", timer.Reset(), "; Elapsed: ", totalTime.Elapsed(), "]");
 
 			// Recreate shader loader:
