@@ -38,7 +38,13 @@ namespace Jimara {
 				std::wstring libPath = path;
 				for (size_t i = 0; i < libPath.length(); i++)
 					if (libPath[i] == '/') libPath[i] = '\\';
-				HMODULE dllModule = LoadLibraryW(libPath.c_str());
+				HMODULE dllModule =
+#if false
+					LoadLibraryW(libPath.c_str());
+#else
+					LoadLibraryExW(libPath.c_str(), nullptr,
+						LOAD_LIBRARY_SEARCH_DEFAULT_DIRS | LOAD_LIBRARY_SEARCH_DLL_LOAD_DIR);
+#endif
 				if (dllModule == NULL) {
 					if (logger != nullptr)
 						logger->Error(
