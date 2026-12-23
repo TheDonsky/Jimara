@@ -9,7 +9,7 @@ namespace Jimara {
 		/// <summary>
 		/// Resize handle for capsule-shaped boundary
 		/// </summary>
-		class CapsuleResizeHandle : public virtual Component {
+		class JIMARA_EDITOR_API CapsuleResizeHandle : public virtual Component {
 		public:
 			/// <summary>
 			/// Constructor

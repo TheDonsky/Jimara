@@ -10,7 +10,7 @@ namespace Jimara {
 		/// <summary>
 		/// Handle, that can be dragged in interaction
 		/// </summary>
-		class DragHandle : public virtual Handle, public virtual Transform {
+		class JIMARA_EDITOR_API DragHandle : public virtual Handle, public virtual Transform {
 		public:
 			/// <summary>
 			/// Flags for controlling which local space directions the handle can be dragged in

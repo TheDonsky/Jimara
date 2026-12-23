@@ -6,10 +6,11 @@ namespace Jimara {
 		/// <summary> Let the system know HandleProperties exist </summary>
 		JIMARA_REGISTER_TYPE(Jimara::Editor::HandleProperties);
 
+#pragma warning(disable: 4275)
 		/// <summary>
 		/// General shared handle properties
 		/// </summary>
-		class HandleProperties : public virtual ObjectCache<Reference<const Object>>::StoredObject {
+		class JIMARA_EDITOR_API HandleProperties : public virtual ObjectCache<Reference<const Object>>::StoredObject {
 		public:
 			/// <summary>
 			/// Retrieves common instance of HandleProperties for given Editor context
@@ -48,6 +49,7 @@ namespace Jimara {
 			// Constructor needs to be private
 			inline HandleProperties() {}
 		};
+#pragma warning(default: 4275)
 	}
 
 	// Registration callbacks

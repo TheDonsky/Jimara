@@ -6,10 +6,11 @@ namespace Jimara {
 		/// <summary> Let the system know TransformHandleSettings exist </summary>
 		JIMARA_REGISTER_TYPE(Jimara::Editor::TransformHandleSettings);
 
+#pragma warning(disable: 4275)
 		/// <summary>
 		/// 'Global' settings that can be used by move/rotate/scale type elements
 		/// </summary>
-		class TransformHandleSettings : public virtual ObjectCache<Reference<const Object>>::StoredObject {
+		class JIMARA_EDITOR_API TransformHandleSettings : public virtual ObjectCache<Reference<const Object>>::StoredObject {
 		public:
 			/// <summary>
 			/// Retrieves common instance of TransformHandleSettings for given Editor context
@@ -108,6 +109,7 @@ namespace Jimara {
 			// Constructor needs to be private
 			inline TransformHandleSettings() {}
 		};
+#pragma warning(default: 4275)
 	}
 
 	// Registration callbacks

@@ -7,7 +7,7 @@ namespace Jimara {
 		/// <summary>
 		/// Resize handle for circular boundary
 		/// </summary>
-		class CircleResizeHandle : public virtual Component {
+		class JIMARA_EDITOR_API CircleResizeHandle : public virtual Component {
 		public:
 			/// <summary>
 			/// Constructor

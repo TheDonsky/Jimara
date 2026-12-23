@@ -3,6 +3,7 @@
 #include <Jimara/Environment/Rendering/LightingModels/LightingModel.h>
 #include <Jimara/Components/Transform.h>
 #include <Jimara/Components/Camera.h>
+#include "../Environment/JimaraEditorTypeRegistry.h"
 #include "GizmoLayers.h"
 
 
@@ -12,7 +13,7 @@ namespace Jimara {
 		/// Viewport/Renderer of the GizmoScene.
 		/// <para/> Renders target scene and overlays GizmoScene content on top of it
 		/// </summary>
-		class GizmoViewport : public virtual Object {
+		class JIMARA_EDITOR_API GizmoViewport : public virtual Object {
 		public:
 			/// <summary>
 			/// Constructor

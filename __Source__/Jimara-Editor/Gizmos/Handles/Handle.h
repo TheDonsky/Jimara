@@ -17,7 +17,7 @@ namespace Jimara {
 		/// <summary>
 		/// Generic handle component, implementations of which incluse draggable arrows, on-screen rotation controls and similar stuff
 		/// </summary>
-		class Handle : public virtual Component {
+		class JIMARA_EDITOR_API Handle : public virtual Component {
 		public:
 			/// <summary> Constructor </summary>
 			Handle();

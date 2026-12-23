@@ -7,7 +7,7 @@ namespace Jimara {
 		/// <summary>
 		/// Handle for controlling a box-type boundary
 		/// </summary>
-		class BoxResizeHandle : public virtual Component {
+		class JIMARA_EDITOR_API BoxResizeHandle : public virtual Component {
 		public:
 			/// <summary>
 			/// Constructor

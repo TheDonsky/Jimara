@@ -7,7 +7,7 @@ namespace Jimara {
 		/// <summary>
 		/// Resize handle for spherical boundary
 		/// </summary>
-		class SphereResizeHandle : public virtual Component {
+		class JIMARA_EDITOR_API SphereResizeHandle : public virtual Component {
 		public:
 			/// <summary>
 			/// Constructor

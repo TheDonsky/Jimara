@@ -9,7 +9,7 @@ namespace Jimara {
 		/// <summary>
 		/// Scene for Gizmos, created per-SceneView
 		/// </summary>
-		class GizmoScene : public virtual Object {
+		class JIMARA_EDITOR_API GizmoScene : public virtual Object {
 		public:
 			/// <summary>
 			/// Gizmo scene context
