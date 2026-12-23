@@ -42,8 +42,8 @@ namespace Jimara {
 				inline virtual Matrix4 ViewMatrix()const override { return viewMatrix; }
 
 				inline virtual Matrix4 ProjectionMatrix()const override {
-					const constexpr float closePlane = 0.01f;
-					const constexpr float farPlane = 10000.0f;
+					const constexpr float closePlane = 0.05f;
+					const constexpr float farPlane = 4000.0f;
 					return (projectionMode == Camera::ProjectionMode::PERSPECTIVE)
 						? Math::Perspective(fieldOfView, aspectRatio, closePlane, farPlane)
 						: Math::Orthographic(orthographicSize, aspectRatio, closePlane, farPlane);
