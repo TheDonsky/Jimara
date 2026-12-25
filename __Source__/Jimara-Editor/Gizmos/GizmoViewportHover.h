@@ -5,10 +5,11 @@
 
 namespace Jimara {
 	namespace Editor {
+#pragma warning (disable: 4275)
 		/// <summary>
 		/// Queries both Target scene and Gizmo scene of a GizmoViewport image at mouse position
 		/// </summary>
-		class GizmoViewportHover : public virtual ObjectCache<Reference<Object>>::StoredObject {
+		class JIMARA_EDITOR_API GizmoViewportHover : public virtual ObjectCache<Reference<Object>>::StoredObject {
 		public:
 			/// <summary>
 			/// Creates or retrives cahced hover query for given viewport
@@ -60,5 +61,6 @@ namespace Jimara {
 			// Object cache
 			class Cache;
 		};
+#pragma warning (default: 4275)
 	}
 }
