@@ -94,7 +94,9 @@ namespace Jimara {
 						if (currentlyEnabled) {
 							const bool baseIsPressed = m_baseInput->KeyPressed(static_cast<KeyCode>(code), deviceId);
 							state.gotPressed = state.gotPressedSignal || ((!state.wasPressed) && baseIsPressed);
-							state.gotReleased = state.gotReleasedSignal || (state.wasPressed && (!baseIsPressed));
+							state.gotReleased =
+								(state.gotReleasedSignal || (state.wasPressed && (!baseIsPressed))) &&
+								(state.gotPressed || (!state.gotReleased));
 							state.wasPressed = baseIsPressed;
 						}
 						else {
