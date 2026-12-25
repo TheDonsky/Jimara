@@ -1,4 +1,5 @@
 #pragma once
+#include "../Environment/JimaraEditorTypeRegistry.h"
 #include <Jimara/Environment/Scene/Scene.h>
 
 
@@ -7,7 +8,7 @@ namespace Jimara {
 		/// <summary>
 		/// Selection manager for a scene
 		/// </summary>
-		class SceneSelection : public virtual Object {
+		class JIMARA_EDITOR_API SceneSelection : public virtual Object {
 		public:
 			/// <summary>
 			/// Constructor
