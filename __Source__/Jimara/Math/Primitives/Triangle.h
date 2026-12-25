@@ -322,5 +322,31 @@ namespace Jimara {
 		inline RaycastResult<Triangle3> Raycast<Triangle3>(const Triangle3& tri, const Vector3& rayOrigin, const Vector3& direction) {
 			return Raycast(tri, rayOrigin, direction, false);
 		}
+
+		/// <summary>
+		/// Computes barycentric coordinates of a vertex, within a triangle
+		/// </summary>
+		/// <typeparam name="Vertex"> Vertex type (Vector2 or Vector3) </typeparam>
+		/// <param name="tri"> Triangle </param>
+		/// <param name="point"> Point </param>
+		/// <returns> Barycentric weights of B and C vertices within the triangle </returns>
+		template<typename Vertex>
+		inline static Vector2 CalculateBarycentrics(const Triangle<Vertex>& tri, const Vertex& point) {
+			const Vertex b = tri.b - tri.a;
+			const Vertex c = tri.c - tri.a;
+			const Vertex h = point - tri.a;
+			float bBB = Dot(b, b);
+			float dBC = Dot(b, c);
+			float dCC = Dot(c, c);
+			float dBH = Dot(h, b);
+			float dCH = Dot(h, c);
+			float div = bBB * dCC - dBC * dBC;
+			if (std::abs(div) <= 0.0f)
+				return Vector2(0.0f, 0.0f);
+			const float mul = (1.0f / div);
+			return Vector2(
+				(dCC * dBH - dBC * dCH) * mul,
+				(bBB * dCH - dBC * dBH) * mul);
+		}
 	}
 }
