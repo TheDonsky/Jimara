@@ -239,6 +239,53 @@ namespace Jimara {
 			}
 		}
 
+
+		/// <summary>
+		/// Computes the derivative at given phase
+		/// </summary>
+		/// <param name="start"> 'Start'/'Left' node </param>
+		/// <param name="end"> 'End'/'Right' node </param>
+		/// <param name="phase"> Interpolation phase (valid range is [0.0f - 1.0f]) </param>
+		/// <returns> Bezier spline derivative at given phase </returns>
+		inline static ValueType Derivative(const BezierNode& start, const BezierNode& end, float phase) {
+			{
+				ConstantInterpolation constant = start.InterpolateConstant();
+				if (constant.active)
+					return ValueType(0.0f);
+			}
+
+			// Value = 
+			//	s.V * ((1 - p) * (1 - p) * (1 - p)) +
+			//  s.N * (3.0f * (1 - p) * (1 - p) * p) +
+			//	e.P * (3.0f * (1 - p) * p * p) +
+			//	e.V * (p * p * p) =
+			// = 
+			//	s.V * (1 - 3 * p + 3 * (p * p) - (p * p * p)) +
+			//  s.N * (3 * p - 6 * (p * p) + 3 * (p * p * p)) +
+			//  e.P * (3 * (p * p) - 3 * (p * p * p)) +
+			//  e.V * (p * p * p)
+			// = 
+			//  s.V +
+			//  p * (-3 * s.V + 3 * s.N) +
+			//  (p * p) * (3 * s.V - 6 * s.N + 3 * e.P) +
+			//	(p * p * p) * (-s.V + 3 * s.N - 3 * e.P + e.V)
+			// 
+			// =>
+			// Value' =
+			//	(-3 * s.V + 3 * s.N) +
+			//	p * 6 * (s.V - 2 * s.N + e.P) +
+			//	(p * p) * 3 * (-s.V + 3 * s.N - 3 * e.P + e.V)
+			// = 3 *
+			//  (-s.V + s.V + s.nH) +
+			//  p * 2 * (s.V - 2 * s.V - 2 * s.nH + e.P) |
+			//  p * p * (-s.V + 3 * s.V + 3 * s.nH - 3 * e.V - 3 * e.pH + e.V)
+
+			return 3.0f * (
+				start.m_nextHandle +
+				(phase * 2.0f) * (-2.0f * start.m_nextHandle - start.m_value + end.PrevControlPoint()) +
+				phase * phase * (2.0f * start.m_value + 3.0f * start.m_nextHandle - 2.0f * end.m_value - 3.0f * end.m_prevHandle));
+		}
+
 		/// <summary>
 		/// Checks if the bezier nodes are the same
 		/// </summary>
