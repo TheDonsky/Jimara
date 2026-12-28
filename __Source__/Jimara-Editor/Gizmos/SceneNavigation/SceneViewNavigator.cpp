@@ -110,8 +110,11 @@ namespace Jimara {
 			if (std::abs(input) <= std::numeric_limits<float>::epsilon())
 				return false;
 			if (GizmoContext()->Viewport()->ProjectionMode() == Camera::ProjectionMode::PERSPECTIVE) {
-				if (hover.component == nullptr)
-					transform->SetWorldPosition(transform->WorldPosition() + transform->Forward() * (input * m_lastHoverDistance));
+				if (hover.component == nullptr) {
+					const Vector3 cameraPosition = transform->WorldPosition() + transform->Forward() * (input * m_lastHoverDistance);
+					transform->SetWorldPosition(cameraPosition);
+					GizmoContext()->Viewport()->SetOrthographicSize(Math::Magnitude(hover.objectPosition - cameraPosition));
+				}
 				else {
 					const Vector3 position = transform->WorldPosition();
 					const Vector3 delta = (hover.objectPosition - position);
