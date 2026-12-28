@@ -59,6 +59,20 @@ namespace Jimara {
 			Flags flags, const std::string_view& name);
 
 		/// <summary>
+		/// Appends mesh geometry consisting of rings around a certain spline
+		/// </summary>
+		/// <param name="mesh"> Geometry to append to </param>
+		/// <param name="spline"> Spline to create rings around </param>
+		/// <param name="ringCount"> Number of rings around the spline </param>
+		/// <param name="ring"> Ring shape (coes not have to be a circle) </param>
+		/// <param name="ringSegments"> Number of ring segments </param>
+		/// <param name="flags"> Cap/Close flags </param>
+		JIMARA_API void AppendTo(TriMesh::Writer& mesh,
+			SplineCurve spline, uint32_t ringCount,
+			RingCurve ring, uint32_t ringSegments,
+			Flags flags);
+
+		/// <summary>
 		/// Generates a mesh consisting of rings around a certain spline
 		/// </summary>
 		/// <param name="spline"> Spline to create rings around </param>
@@ -72,5 +86,19 @@ namespace Jimara {
 			SplineCurve spline, uint32_t ringCount,
 			RingCurve ring, uint32_t ringSegments,
 			Flags flags, const std::string_view& name);
+
+		/// <summary>
+		/// Appends mesh geometry consisting of rings around a certain spline
+		/// </summary>
+		/// <param name="mesh"> Geometry to append to </param>
+		/// <param name="spline"> Spline to create rings around </param>
+		/// <param name="ringCount"> Number of rings around the spline </param>
+		/// <param name="ring"> Ring shape (coes not have to be a circle) </param>
+		/// <param name="ringSegments"> Number of ring segments </param>
+		/// <param name="flags"> Cap/Close flags </param>
+		JIMARA_API void AppendTo(PolyMesh::Writer& mesh,
+			SplineCurve spline, uint32_t ringCount,
+			RingCurve ring, uint32_t ringSegments,
+			Flags flags);
 	}
 }
