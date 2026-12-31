@@ -126,18 +126,29 @@ namespace Jimara {
 
 	void WheelCollider::GetSerializedActions(Callback<Serialization::SerializedCallback> report) {
 		SingleMaterialCollider::GetSerializedActions(report);
-
-		// Radius:
-		{
-			static const auto serializer = Serialization::DefaultSerializer<float>::Create("Radius", "Wheel Radius");
-			report(Serialization::SerializedCallback::Create<float>::From("SetRadius", Callback<float>(&WheelCollider::SetRadius, this), serializer));
-		}
-
-		// Width:
-		{
-			static const auto serializer = Serialization::DefaultSerializer<float>::Create("Width", "Wheel Width");
-			report(Serialization::SerializedCallback::Create<float>::From("SetWidth", Callback<float>(&WheelCollider::SetWidth, this), serializer));
-		}
+		
+#define JIMARA_WHEEL_COLLIDER_EXPOSE_PROPERTY_ACTION(setter, name, valName, hint, type) { \
+		static const auto serializer = Serialization::DefaultSerializer<std::remove_const_t<std::remove_reference_t<type>>>::Create(valName, hint); \
+		report(Serialization::SerializedCallback::Create<type>::From(name, Callback<type>(&WheelCollider::setter, this), serializer)); \
+	}
+		JIMARA_WHEEL_COLLIDER_EXPOSE_PROPERTY_ACTION(SetRadius, "SetRadius", "Radius", "Wheel Radius", float);
+		JIMARA_WHEEL_COLLIDER_EXPOSE_PROPERTY_ACTION(SetWidth, "SetWidth", "Width", "Wheel width", float);
+		JIMARA_WHEEL_COLLIDER_EXPOSE_PROPERTY_ACTION(SetMass, "SetMass", "Mass", "Wheel mass", float);
+		JIMARA_WHEEL_COLLIDER_EXPOSE_PROPERTY_ACTION(SetSuspensionDelta, "SetSuspensionDelta", 
+			"Value", " Wheel suspension delta (local direction times amount)", const Vector3&);
+		JIMARA_WHEEL_COLLIDER_EXPOSE_PROPERTY_ACTION(SetSuspensionStrength, "SetSuspensionStrength", "Strength", "Spring strength", float);
+		JIMARA_WHEEL_COLLIDER_EXPOSE_PROPERTY_ACTION(SetMaxSuspensionDroop, "SetMaxSuspensionDroop", 
+			"Droop", "Maximal droop percentile for the suspension (ei max offset will be (1 + droop) * suspensionDelta)", float);
+		JIMARA_WHEEL_COLLIDER_EXPOSE_PROPERTY_ACTION(SetDampingRate, "SetDampingRate", "Rate", "Damping rate, applied to the wheel", float);
+		JIMARA_WHEEL_COLLIDER_EXPOSE_PROPERTY_ACTION(SetFrictionScale, "SetFrictionScale", 
+			"Scale", "Scales up contact material's friction by this amount", float);
+		JIMARA_WHEEL_COLLIDER_EXPOSE_PROPERTY_ACTION(SetLateralStiffness, "SetLateralStiffness", 
+			"Stiffness", "Normalized lateral stiffness of the tire", float);
+		JIMARA_WHEEL_COLLIDER_EXPOSE_PROPERTY_ACTION(SetLateralStiffnessSaturationLoad, "SetLateralStiffnessSaturationLoad", 
+			"Threshold", "Proportion of load/resLoad, when the stiffness reaches it's maximum (2 being default)", float);
+		JIMARA_WHEEL_COLLIDER_EXPOSE_PROPERTY_ACTION(SetLongitudinalStiffness, "SetLongitudinalStiffness",
+			"Stiffness", "Normalized longitudinal stiffness of the tire", float);
+#undef JIMARA_WHEEL_COLLIDER_EXPOSE_PROPERTY_ACTION
 	}
 
 	AABB WheelCollider::GetBoundaries()const {
