@@ -102,6 +102,18 @@ namespace Jimara {
 		/// <param name="scale"> Normalized lateral stiffness of the tire </param>
 		void SetLateralStiffness(float scale);
 
+		/// <summary>
+		/// Lateral stiffness will build-up, as the load on tire increases.
+		/// This value represents proportion of load/resLoad, when the stiffness reaches it's maximum (2 being default).
+		/// </summary>
+		float LateralStiffnessSaturationLoad()const;
+
+		/// <summary>
+		/// Sets lateral stiffness saturation load
+		/// </summary>
+		/// <param name="threshold"> Proportion of load/resLoad, when the stiffness reaches it's maximum (2 being default) </param>
+		void SetLateralStiffnessSaturationLoad(float threshold);
+
 		/// <summary> Normalized longitudinal stiffness of the tire (Controls grip in front direction)  </summary>
 		float LongitudinalStiffness()const;
 

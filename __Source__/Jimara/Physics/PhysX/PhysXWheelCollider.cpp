@@ -468,6 +468,7 @@ namespace Jimara {
 								i;
 #endif
 							tire.mLatStiffY = std::abs(settings.lateralStiffness) * 16.0f;
+							tire.mLatStiffX = std::abs(settings.lateralStiffnessSaturationLoad);
 							tire.mLongitudinalStiffnessPerUnitGravity = std::abs(car->symData->carMass * settings.longitudinalStiffness);
 						}
 

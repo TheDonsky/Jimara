@@ -35,6 +35,12 @@ namespace Jimara {
 			/// </summary>
 			float lateralStiffness = 1.0f;
 
+			/// <summary>
+			/// Lateral stiffness will build-up, as the load on tire increases.
+			/// This value represents proportion of load/resLoad, when the stiffness reaches it's maximum (2 being default).
+			/// </summary>
+			float lateralStiffnessSaturationLoad = 2.0f;
+
 			/// <summary> 
 			/// Normalized longitudinal stiffness of the tire 
 			/// <para/> Controls grip in front direction. Interpretation is allowed to differ per Physics backend.
@@ -119,6 +125,7 @@ namespace Jimara {
 				dampingRate == other.dampingRate &&
 				frictionMultiplier == other.frictionMultiplier &&
 				lateralStiffness == other.lateralStiffness &&
+				lateralStiffnessSaturationLoad == other.lateralStiffnessSaturationLoad &&
 				longitudinalStiffness == other.longitudinalStiffness;
 		}
 	}

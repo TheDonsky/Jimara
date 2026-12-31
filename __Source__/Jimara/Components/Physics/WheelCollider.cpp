@@ -32,6 +32,7 @@ namespace Jimara {
 	JIMARA_WHEEL_COLLIDER_EXPOSE_PROPERTY(DampingRate, SetDampingRate, dampingRate, float);
 	JIMARA_WHEEL_COLLIDER_EXPOSE_PROPERTY(FrictionScale, SetFrictionScale, frictionMultiplier, float);
 	JIMARA_WHEEL_COLLIDER_EXPOSE_PROPERTY(LateralStiffness, SetLateralStiffness, lateralStiffness, float);
+	JIMARA_WHEEL_COLLIDER_EXPOSE_PROPERTY(LateralStiffnessSaturationLoad, SetLateralStiffnessSaturationLoad, lateralStiffnessSaturationLoad, float);
 	JIMARA_WHEEL_COLLIDER_EXPOSE_PROPERTY(LongitudinalStiffness, SetLongitudinalStiffness, longitudinalStiffness, float);
 #undef JIMARA_WHEEL_COLLIDER_EXPOSE_PROPERTY
 
@@ -108,6 +109,9 @@ namespace Jimara {
 			JIMARA_SERIALIZE_FIELD_GET_SET(FrictionScale, SetFrictionScale, "Friction Scale", "Scales up contact material's friction by this amount");
 			JIMARA_SERIALIZE_FIELD_GET_SET(LateralStiffness, SetLateralStiffness, "Lateral Stiffness", 
 				"Normalized lateral stiffness of the tire (Controls side grip)");
+			JIMARA_SERIALIZE_FIELD_GET_SET(LateralStiffnessSaturationLoad, SetLateralStiffnessSaturationLoad, "Lateral Stiffness Saturation Load",
+				"Lateral stiffness will build - up, as the load on tire increases.\n"
+				"This value represents proportion of load / resLoad, when the stiffness reaches it's maximum (2 being default)");
 			JIMARA_SERIALIZE_FIELD_GET_SET(LongitudinalStiffness, SetLongitudinalStiffness, "LongitudinalStiffness",
 				"Normalized longitudinal stiffness of the tire (Controls grip in front direction) ");
 
