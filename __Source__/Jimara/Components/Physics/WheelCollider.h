@@ -72,7 +72,7 @@ namespace Jimara {
 		/// <summary>
 		/// Sets suspension droop limit
 		/// </summary>
-		/// <param name="droop"> Maximal droop percentile for the suspension (ei max offset will be (1 + droop) * suspensionDelta)</param>
+		/// <param name="droop"> Maximal droop percentile for the suspension (ei max offset will be (1 + droop) * suspensionDelta) </param>
 		void SetMaxSuspensionDroop(float droop);
 
 		/// <summary> Damping rate, applied to the wheel </summary>
@@ -99,8 +99,8 @@ namespace Jimara {
 		/// <summary>
 		/// Sets lateral stiffness
 		/// </summary>
-		/// <param name="scale"> Normalized lateral stiffness of the tire </param>
-		void SetLateralStiffness(float scale);
+		/// <param name="stiffness"> Normalized lateral stiffness of the tire </param>
+		void SetLateralStiffness(float stiffness);
 
 		/// <summary>
 		/// Lateral stiffness will build-up, as the load on tire increases.
@@ -120,8 +120,8 @@ namespace Jimara {
 		/// <summary>
 		/// Sets longitudinal stiffness
 		/// </summary>
-		/// <param name="scale"> Normalized longitudinal stiffness of the tire </param>
-		void SetLongitudinalStiffness(float scale);
+		/// <param name="stiffness"> Normalized longitudinal stiffness of the tire </param>
+		void SetLongitudinalStiffness(float stiffness);
 
 
 
