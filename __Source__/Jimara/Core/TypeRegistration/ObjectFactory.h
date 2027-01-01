@@ -333,6 +333,9 @@ namespace Jimara {
 			};
 			currentTypes->At(i).GetAttributes(Callback<const Object*>::FromCall(&checkAttribute));
 		}
+		std::sort(factories.begin(), factories.end(), [](const Reference<const ObjectFactory>& a, const Reference<const ObjectFactory>& b) {
+			return a->MenuPath() < b->MenuPath();
+		});
 
 		instance = Object::Instantiate<Set>(factories.data(), factories.size());
 		{
